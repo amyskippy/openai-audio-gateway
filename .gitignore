@@ -3,3 +3,4 @@
 *.test
 coverage.out
 generated_keys.yaml
+/docker-config/
