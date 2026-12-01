@@ -136,11 +136,10 @@ stt:
 
 ### Docker on Linux
 
-Build the image and copy the sample into a local configuration directory. The
-image includes ffmpeg and CA certificates and runs the gateway as UID/GID `10001`.
+Copy the sample into a local configuration directory. The image includes ffmpeg
+and CA certificates and runs the gateway as UID/GID `10001`.
 
 ```bash
-docker build -t audio-gateway .
 mkdir -p docker-config
 cp -n config.example.yaml docker-config/config.yaml
 ```
@@ -150,20 +149,53 @@ be able to traverse the mounted directory and read the YAML.
 
 - Keep `listen.host` at `0.0.0.0` and `listen.port` at `8086` for the port mapping below.
 - Set `upstreams[].url` to addresses the container can reach, including the `/v1`
-  suffix. Use the upstream container's name on a shared Docker network (add
-  `--network <name>` to `docker run`), or a reachable host address. For an
-  upstream on the Linux Docker host, add `--add-host=host.docker.internal=host-gateway`
-  and use a URL like `http://host.docker.internal:8084/v1`. The upstream must
-  listen on an address reachable from the Docker bridge. The sample's `127.0.0.1`
-  addresses resolve to the gateway container.
+  suffix. For a backend on the Docker host, use a URL such as
+  `http://host.docker.internal:8084/v1`. The backend must listen on an address
+  reachable from the Docker bridge. The sample's `127.0.0.1` addresses resolve
+  to the gateway container. For a backend on a shared Docker network, use its
+  container or service name and attach the gateway to that network.
 - To keep `auth.auto_generate: true`, change `auth.keys_file` to
-  `/var/lib/audio-gateway/keys/generated_keys.yaml`. The named volume below
-  keeps generated keys across container replacements. To supply a key yourself,
-  set `auth.keys` and omit the named volume mount.
+  `/var/lib/audio-gateway/keys/generated_keys.yaml`. The named volume keeps
+  generated keys across container replacements. To supply a key yourself, set
+  `auth.keys`.
+
+Both examples give local clients a base URL of `http://127.0.0.1:8086/v1`.
+To serve remote clients, publish the port on the intended host interface and
+keep bearer auth enabled. In `/health`, look for `"ffmpeg":true` and check each
+upstream's status.
+
+#### Start with Docker Compose
+
+From the repository root, build and start the service, then check its logs and
+health endpoint.
 
 ```bash
+docker compose up -d --build
+docker compose logs audio-gateway
+curl -fsS http://127.0.0.1:8086/health
+```
+
+If the gateway generated a key, use the `value` from this file as the bearer token.
+
+```bash
+docker compose exec audio-gateway cat /var/lib/audio-gateway/keys/generated_keys.yaml
+```
+
+Run `docker compose down` to stop and remove the container while retaining its
+key volume. If switching from `docker run`, stop the standalone container to
+free port 8086. To preserve an existing bearer token, copy it into `auth.keys`
+before starting Compose, which uses its own key volume by default.
+
+For backends on a separate Docker network, attach the service to an [external
+network](https://docs.docker.com/compose/how-tos/networking/#use-an-existing-network).
+
+#### Start with `docker run`
+
+```bash
+docker build -t audio-gateway .
 docker run -d --name audio-gateway --stop-timeout 20 \
   -p 127.0.0.1:8086:8086 \
+  --add-host=host.docker.internal=host-gateway \
   --mount "type=bind,source=$PWD/docker-config,target=/etc/audio-gateway,readonly" \
   --mount type=volume,source=audio-gateway-data,target=/var/lib/audio-gateway \
   audio-gateway
@@ -172,16 +204,15 @@ docker logs audio-gateway
 curl -fsS http://127.0.0.1:8086/health
 ```
 
-The port mapping gives local clients a base URL of `http://127.0.0.1:8086/v1`.
-To serve remote clients, publish the port on the intended host interface and
-keep bearer auth enabled. In `/health`, look for `"ffmpeg":true` and check each
-upstream's status. If the gateway generated a key, read it from
+Add `--network <name>` to use a shared Docker network. If the gateway generated
+a key, read it from
 `docker exec audio-gateway cat /var/lib/audio-gateway/keys/generated_keys.yaml`
 and use its `value` as the bearer token.
 
-Edit the mounted YAML to reload settings, or request a reload with
-`docker kill --signal=HUP audio-gateway`. Changes to `listen` require a restart.
-Use `docker stop audio-gateway` for a graceful shutdown.
+Edit the mounted YAML to reload settings. To request a reload, use
+`docker compose kill -s HUP audio-gateway` with Compose or
+`docker kill --signal=HUP audio-gateway` with `docker run`. Changes to `listen`
+require a restart. Use `docker stop audio-gateway` to stop the standalone container.
 
 ### systemd
 
