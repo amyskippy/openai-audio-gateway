@@ -136,38 +136,44 @@ stt:
 
 ### Docker on Linux
 
-Copy the sample into a local configuration directory. The image includes ffmpeg
-and CA certificates and runs the gateway as UID/GID `10001`.
+From the repository root, create `config.yaml` and `keys/` as the host account
+that will own them.
 
 ```bash
-mkdir -p docker-config
-cp -n config.example.yaml docker-config/config.yaml
+cp -n config.example.yaml config.yaml
+mkdir -m 0700 -p keys
 ```
 
-Edit `docker-config/config.yaml` before starting the container. UID `10001` must
-be able to traverse the mounted directory and read the YAML.
+Edit `config.yaml` before starting the container. The gateway mounts that file
+read-only and `keys/` read-write. The chosen UID and GID must have permission to
+read the config and write to the key directory. If you previously assigned the
+key directory and its files to UID `10001`, transfer them to your host account
+with `sudo chown -R "$(id -u):$(id -g)" keys`.
 
 - Keep `listen.host` at `0.0.0.0` and `listen.port` at `8086` for the port mapping below.
 - Set `upstreams[].url` to addresses the container can reach, including the `/v1`
-  suffix. For a backend on the Docker host, use a URL such as
-  `http://host.docker.internal:8084/v1`. The backend must listen on an address
+  suffix. For a backend on the Docker host, you can use a URL such as
+  `http://host.docker.internal:8084/v1` with the optional `extra_hosts` entry
+  enabled in Compose. The backend must listen on an address
   reachable from the Docker bridge. The sample's `127.0.0.1` addresses resolve
   to the gateway container. For a backend on a shared Docker network, use its
   container or service name and attach the gateway to that network.
 - To keep `auth.auto_generate: true`, change `auth.keys_file` to
-  `/var/lib/audio-gateway/keys/generated_keys.yaml`. The named volume keeps
-  generated keys across container replacements. To supply a key yourself, set
-  `auth.keys`.
+  `keys/generated_keys.yaml`. Generated keys persist in `keys/`
+  on the host. To supply a key yourself, set `auth.keys` in the read-only config.
 
 Both examples give local clients a base URL of `http://127.0.0.1:8086/v1`.
-To serve remote clients, publish the port on the intended host interface and
-keep bearer auth enabled. In `/health`, look for `"ffmpeg":true` and check each
-upstream's status.
+Compose publishes port `8086` on all host interfaces. Keep bearer auth enabled
+when serving remote clients. In `/health`, look for `"ffmpeg":true` and check
+each upstream's status.
 
 #### Start with Docker Compose
 
-From the repository root, build and start the service, then check its logs and
-health endpoint.
+From the repository root, copy `.env.sample` to `.env` if you don't already have
+one. Set `GATEWAY_UID` and `GATEWAY_GID` to the output of `id -u` and `id -g`
+for the host account that owns `config.yaml` and `keys/`. The sample uses `1000`
+for both.
+Then build and start the service and check its logs and health endpoint.
 
 ```bash
 docker compose up -d --build
@@ -178,13 +184,15 @@ curl -fsS http://127.0.0.1:8086/health
 If the gateway generated a key, use the `value` from this file as the bearer token.
 
 ```bash
-docker compose exec audio-gateway cat /var/lib/audio-gateway/keys/generated_keys.yaml
+docker compose exec audio-gateway cat /etc/audio-gateway/keys/generated_keys.yaml
 ```
 
-Run `docker compose down` to stop and remove the container while retaining its
-key volume. If switching from `docker run`, stop the standalone container to
-free port 8086. To preserve an existing bearer token, copy it into `auth.keys`
-before starting Compose, which uses its own key volume by default.
+Run `docker compose down` to stop and remove the container. The keys stay in
+`keys/`. If switching from `docker run`, stop the standalone
+container to free port 8086. If upgrading from the old named volume, copy
+`/var/lib/audio-gateway/keys/generated_keys.yaml` from the old container into
+`keys/` before replacing the container. Make the copied file
+owned by the configured UID and GID and restrict its permissions to `0600`.
 
 For backends on a separate Docker network, attach the service to an [external
 network](https://docs.docker.com/compose/how-tos/networking/#use-an-existing-network).
@@ -194,10 +202,11 @@ network](https://docs.docker.com/compose/how-tos/networking/#use-an-existing-net
 ```bash
 docker build -t audio-gateway .
 docker run -d --name audio-gateway --stop-timeout 20 \
+  --user "$(id -u):$(id -g)" \
   -p 127.0.0.1:8086:8086 \
   --add-host=host.docker.internal=host-gateway \
-  --mount "type=bind,source=$PWD/docker-config,target=/etc/audio-gateway,readonly" \
-  --mount type=volume,source=audio-gateway-data,target=/var/lib/audio-gateway \
+  --mount "type=bind,source=$PWD/config.yaml,target=/etc/audio-gateway/config.yaml,readonly" \
+  --mount "type=bind,source=$PWD/keys,target=/etc/audio-gateway/keys" \
   audio-gateway
 
 docker logs audio-gateway
@@ -206,7 +215,7 @@ curl -fsS http://127.0.0.1:8086/health
 
 Add `--network <name>` to use a shared Docker network. If the gateway generated
 a key, read it from
-`docker exec audio-gateway cat /var/lib/audio-gateway/keys/generated_keys.yaml`
+`docker exec audio-gateway cat /etc/audio-gateway/keys/generated_keys.yaml`
 and use its `value` as the bearer token.
 
 Edit the mounted YAML to reload settings. To request a reload, use
