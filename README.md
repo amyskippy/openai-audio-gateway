@@ -169,7 +169,7 @@ each upstream's status.
 
 #### Start with Docker Compose
 
-From the repository root, copy `.env.sample` to `.env` if you don't already have
+From the repository root, copy `.env.example` to `.env` if you don't already have
 one. Set `GATEWAY_UID` and `GATEWAY_GID` to the output of `id -u` and `id -g`
 for the host account that owns `config.yaml` and `keys/`. The sample uses `1000`
 for both.
