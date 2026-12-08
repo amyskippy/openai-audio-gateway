@@ -105,6 +105,13 @@ type TTS struct {
 	ModelAliases                map[string]string `yaml:"model_aliases"`
 	VoiceAliases                map[string]string `yaml:"voice_aliases"`
 	Presets                     []Preset          `yaml:"presets"`
+	Streaming                   *TTSStreaming     `yaml:"streaming"`
+}
+
+// TTSStreaming describes the raw PCM returned by streaming TTS upstreams.
+type TTSStreaming struct {
+	SampleRate int `yaml:"sample_rate"`
+	Channels   int `yaml:"channels"`
 }
 
 // Preset is a named TTS model clients can select. The full id is user-defined.

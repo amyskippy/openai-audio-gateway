@@ -93,6 +93,27 @@ voices ignore `instructions` — the field is harmless there, and presets carry
 both `voice` and `instructions` so switching upstream flavor never touches the
 gateway.
 
+### Streaming read-aloud in LibreChat
+
+Set these fields in the gateway's existing `tts` section:
+
+```yaml
+tts:
+  response_format_if_unspecified: mp3
+  streaming:
+    sample_rate: 24000
+    channels: 1
+```
+
+Set the rate and channels to match the selected model's PCM output. The TTS
+upstreams must serve models configured for streaming in `audio.cpp` with the
+same PCM format. The gateway requests raw PCM and feeds it into ffmpeg as it
+arrives, then flushes MP3 frames to the client. The gateway's
+`transcode_timeout_seconds` limits the full streaming request.
+
+Omit `streaming` to use the standard buffered TTS path. Explicit requests for
+other output formats also use that path.
+
 ## API
 
 | Method | Path | Notes |

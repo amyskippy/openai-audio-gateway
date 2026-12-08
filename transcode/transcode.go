@@ -209,6 +209,64 @@ func ConvertWAV(ctx context.Context, src io.Reader, target string) (io.Reader, e
 	return pr, nil
 }
 
+// StreamPCMToMP3 encodes little-endian signed 16-bit PCM and owns src until
+// encoding finishes or fails. Omit file metadata so successive segments join
+// as a stream of MP3 frames.
+func StreamPCMToMP3(ctx context.Context, dst io.Writer, src io.ReadCloser, rate, channels int) error {
+	defer src.Close()
+	bin, err := ffmpeg()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin,
+		"-hide_banner", "-loglevel", "error", "-probesize", "32", "-analyzeduration", "1",
+		"-f", "s16le", "-ar", fmt.Sprint(rate), "-ac", fmt.Sprint(channels), "-i", "pipe:0",
+		"-c:a", "libmp3lame", "-q:a", "4", "-f", "mp3",
+		"-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1", "pipe:1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		stdin.Close()
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+
+	input := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(stdin, src)
+		stdin.Close()
+		input <- err
+	}()
+	n, writeErr := io.Copy(dst, stdout)
+	if writeErr != nil {
+		cancel()
+	}
+	waitErr := cmd.Wait()
+	// An early encoder exit can leave the input goroutine waiting on the upstream.
+	src.Close()
+	readErr := <-input
+	if writeErr != nil {
+		return writeErr
+	}
+	if waitErr != nil {
+		return fmt.Errorf("ffmpeg MP3 encoder: %w", waitErr)
+	}
+	if readErr != nil {
+		return fmt.Errorf("read PCM stream: %w", readErr)
+	}
+	if n == 0 {
+		return fmt.Errorf("ffmpeg produced no MP3 frames")
+	}
+	return nil
+}
+
 // ContentTypeFor maps a response_format value to its MIME type.
 func ContentTypeFor(format string) string {
 	switch format {

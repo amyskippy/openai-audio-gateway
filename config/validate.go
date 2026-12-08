@@ -183,6 +183,17 @@ func (c *Config) validateTTS() error {
 	if t.TranscodeTimeoutSeconds == 0 {
 		t.TranscodeTimeoutSeconds = 120
 	}
+	if stream := t.Streaming; stream != nil {
+		if stream.SampleRate <= 0 {
+			return fmt.Errorf("tts.streaming.sample_rate must be positive")
+		}
+		if stream.Channels != 1 && stream.Channels != 2 {
+			return fmt.Errorf("tts.streaming.channels must be 1 or 2")
+		}
+		if t.TranscodeTimeoutSeconds < 0 {
+			return fmt.Errorf("tts.transcode_timeout_seconds must be positive for streaming")
+		}
+	}
 	seen := map[string]bool{}
 	for i, p := range t.Presets {
 		if p.ID == "" {
