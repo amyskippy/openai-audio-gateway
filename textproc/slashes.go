@@ -1,0 +1,117 @@
+package textproc
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+var (
+	numberOperand = regexp.MustCompile(`^[+\-−]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
+	fileComponent = regexp.MustCompile(`^[\p{L}\p{M}\p{N}_~.-]+$`)
+	windowsPath   = regexp.MustCompile(`^[A-Za-z]:/`)
+)
+
+// Classify slashes on the original token, before filename rewriting separates
+// its extension from its basename.
+func speakReferences(input string, filenames, slashes bool) string {
+	if !(filenames && strings.ContainsRune(input, '.') || slashes && strings.ContainsRune(input, '/')) {
+		return input
+	}
+	var output strings.Builder
+	var previous string
+	scanned, written := 0, 0
+	for token := range strings.FieldsSeq(input) {
+		from := scanned + strings.Index(input[scanned:], token)
+		to := from + len(token)
+		spoken := token
+		word := ""
+		if slashes && strings.ContainsRune(token, '/') {
+			word = slashReading(token, previous, input[scanned:from], input[to:])
+		}
+		if filenames {
+			spoken = speakFilenameDots(spoken)
+		}
+		if word != "" {
+			spoken = replaceSlashes(spoken, word)
+		}
+		if spoken != token {
+			output.WriteString(input[written:from])
+			output.WriteString(spoken)
+			written = to
+		}
+		previous, scanned = token, to
+	}
+	if written == 0 {
+		return input
+	}
+	output.WriteString(input[written:])
+	return output.String()
+}
+
+func slashReading(token, previous, before, after string) string {
+	bare := trimTokenPunctuation(token)
+	slashes := strings.Count(bare, "/")
+	if slashes == 1 && bare != "24/7" {
+		left, right, _ := strings.Cut(bare, "/")
+		if left == "" && !strings.ContainsAny(before, "\r\n") {
+			left = trimTokenPunctuation(previous)
+		}
+		if right == "" {
+			rest := strings.TrimLeftFunc(after, func(r rune) bool { return r == '\t' || unicode.Is(unicode.Zs, r) })
+			end := strings.IndexFunc(rest, unicode.IsSpace)
+			if end >= 0 {
+				rest = rest[:end]
+			}
+			right = trimTokenPunctuation(rest)
+		}
+		if numberOperand.MatchString(left) && numberOperand.MatchString(right) {
+			return "divided by"
+		}
+	}
+	if slashes != 0 && isSlashPath(bare) {
+		return "slash"
+	}
+	return ""
+}
+
+func isSlashPath(token string) bool {
+	if token == "/" {
+		return false
+	}
+	if strings.Contains(token, "://") || strings.HasPrefix(token, "/") ||
+		strings.HasPrefix(token, "./") || strings.HasPrefix(token, "../") ||
+		strings.HasPrefix(token, "~/") || windowsPath.MatchString(token) {
+		return true
+	}
+	if strings.IndexFunc(token, unicode.IsLetter) < 0 {
+		return false // Multi-part numeric tokens can be dates.
+	}
+	path, directory := strings.CutSuffix(token, "/")
+	components := strings.Split(path, "/")
+	for _, component := range components {
+		if !fileComponent.MatchString(component) {
+			return false
+		}
+	}
+	return directory || len(components) > 2 || strings.ContainsRune(token, '.')
+}
+
+func trimTokenPunctuation(token string) string {
+	token = strings.TrimLeft(token, "([{\"'“‘<")
+	return strings.TrimRight(token, ")]}\"'”’>.,;:!?")
+}
+
+func replaceSlashes(input, spoken string) string {
+	var output strings.Builder
+	start := 0
+	for i, r := range input {
+		if r == '/' {
+			output.WriteString(input[start:i])
+			start = i + 1
+			writeSpokenSymbol(&output, spoken, input[start:])
+		}
+	}
+	output.WriteString(input[start:])
+	return output.String()
+}

@@ -336,6 +336,8 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
 		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,
 			http.StatusOK, []string{"Café 2 times 3."}},
+		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},
+		{"spoken path", "{\"input\":\"`/etc/hosts`\"}", http.StatusOK, []string{"slash etc slash hosts"}},
 		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
 			http.StatusOK, []string{"Word: yammel."}},
 		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},

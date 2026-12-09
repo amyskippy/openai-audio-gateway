@@ -113,7 +113,7 @@ tts:
   #   # filenames:
   #   #   enabled: true
   #   symbols:
-  #     enabled: false
+  #     enabled: false                  # Unicode readings and context-aware forward slashes
   #   pronunciation:
   #     enabled: true
   #     replacements:

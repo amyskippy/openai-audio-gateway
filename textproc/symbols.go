@@ -41,22 +41,26 @@ func speakSymbols(input string) string {
 			end += size
 		}
 		output.WriteString(input[start:i])
-		if previous, _ := utf8.DecodeLastRuneInString(output.String()); output.Len() != 0 &&
-			!unicode.IsSpace(previous) && !strings.ContainsRune("([{“‘", previous) {
-			output.WriteByte(' ')
-		}
-		output.WriteString(spoken)
 		start = end
-		if next, _ := utf8.DecodeRuneInString(input[start:]); start < len(input) &&
-			!unicode.IsSpace(next) && !closingPunctuation(next) {
-			output.WriteByte(' ')
-		}
+		writeSpokenSymbol(&output, spoken, input[start:])
 	}
 	if start == 0 {
 		return input
 	}
 	output.WriteString(input[start:])
 	return output.String()
+}
+
+func writeSpokenSymbol(output *strings.Builder, spoken, rest string) {
+	if previous, _ := utf8.DecodeLastRuneInString(output.String()); output.Len() != 0 &&
+		!unicode.IsSpace(previous) && !strings.ContainsRune("([{“‘\"'", previous) {
+		output.WriteByte(' ')
+	}
+	output.WriteString(spoken)
+	if next, _ := utf8.DecodeRuneInString(rest); rest != "" &&
+		!unicode.IsSpace(next) && !closingPunctuation(next) && next != '"' && next != '\'' {
+		output.WriteByte(' ')
+	}
 }
 
 func closingPunctuation(r rune) bool {

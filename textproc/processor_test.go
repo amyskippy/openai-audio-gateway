@@ -182,3 +182,25 @@ func TestSpeakTechnicalSymbols(t *testing.T) {
 		t.Fatalf("expected explicit emoji presentation to be preserved, got %q", got)
 	}
 }
+
+func TestReadSlashInContext(t *testing.T) {
+	for _, tc := range []struct {
+		input, want string
+	}{
+		{"(8/2), -9 / 3, 3.5/ 2, and 12 /-4.", "(8 divided by 2), -9 divided by 3, 3.5 divided by 2, and 12 divided by -4."},
+		{"Read /etc/hosts, src/file.yaml, ./bin, ../config, ~/notes, C:/Temp and docs/.",
+			"Read slash etc slash hosts, src slash file dot yammel, . slash bin, .. slash config, ~ slash notes, C: slash Temp and docs slash."},
+		{"See https://example.org/docs?a=8/2.", "See https: slash slash example.org slash docs?a=8 slash 2."},
+		{"Available 24/7 since 2026/12/09. Try A/B, and/or, and docs/readme.", "Available 24/7 since 2026/12/09. Try A/B, and/or, and docs/readme."},
+		{"24 / 7 is division.\n2\n/\n4", "24 divided by 7 is division.\n2\n/\n4"},
+		{"The cue [8/2] stays.", "The cue [8/2] stays."},
+	} {
+		options := Options{Symbols: true, Filenames: true, Replacements: map[string]string{"yaml": "yammel"}, PreserveTags: []string{"[8/2]"}}
+		if got := Process(tc.input, options); got != tc.want {
+			t.Errorf("input %q\ngot  %q\nwant %q", tc.input, got, tc.want)
+		}
+	}
+	if got := Process("8/2 src/file.yaml", Options{Filenames: true}); got != "8/2 src/file dot yaml" {
+		t.Errorf("disabled symbols changed slash handling: %q", got)
+	}
+}

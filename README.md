@@ -210,9 +210,21 @@ For example, `3×4` becomes `3 times 4`, and `x≤10` becomes
 | `← → ↔ ⇒ ⇔` | left arrow, right arrow, left right arrow, implies, if and only if |
 | `© ® ™` | copyright, registered trademark, trademark |
 
-ASCII operators, currencies, decimals, and version numbers go through as
-written at this stage. For a custom reading of a mapped symbol, use its
-spoken form as the pronunciation key, such as `"right arrow": "goes to"`.
+The forward slash is read according to context.
+
+| Input | Output with symbols enabled |
+| --- | --- |
+| `8/2` or `8 / 2` | `8 divided by 2` |
+| `/etc/hosts` | `slash etc slash hosts` |
+| `https://example.org/docs` | `https: slash slash example.org slash docs` |
+| `24/7`, `2026/12/09`, or `A/B` | Passed through as written |
+
+Relative paths are recognized when they have an explicit prefix such as `./`,
+a dotted component such as `src/file.yaml`, or multiple separators such as
+`src/config/defaults`. A bare pair such as `docs/readme` is ambiguous. Other
+ASCII operators, currencies, decimals, and version numbers pass through this
+stage. For a custom reading of a mapped symbol, use its spoken form as the
+pronunciation key, such as `"slash": "forward slash"`.
 
 #### `pronunciation`
 
