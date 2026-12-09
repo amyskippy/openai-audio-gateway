@@ -80,6 +80,34 @@ func TestPronunciationUsesLongestWholeTermsAndProtectsTags(t *testing.T) {
 	}
 }
 
+func TestPronunciationCaseSensitivity(t *testing.T) {
+	options := Options{
+		Replacements: map[string]string{
+			"yaml": "yammel", "TTS": "T T S", "TTS engine": "speech engine",
+			"K": "kelvin", "σ": "sigma", "pause": "break",
+		},
+		PreserveTags: []string{"[pause]"},
+	}
+	input := "YAML, yaml, yaml2, TtS ENGINE, TTS, K, ς [pause]."
+	if got, want := Process(input, options), "YAML, yammel, yaml2, TtS ENGINE, T T S, K, ς [pause]."; got != want {
+		t.Fatalf("case-sensitive processing got %q, want %q", got, want)
+	}
+	options.IgnorePronunciationCase = true
+	if got, want := Process(input, options), "yammel, yammel, yaml2, speech engine, T T S, kelvin, sigma [pause]."; got != want {
+		t.Fatalf("case-insensitive processing got %q, want %q", got, want)
+	}
+}
+
+func TestCaseInsensitivePronunciationPrefersExactSpelling(t *testing.T) {
+	options := Options{
+		IgnorePronunciationCase: true,
+		Replacements:            map[string]string{"TTS": "initialism", "tts": "lowercase", "TTS engine": "speech engine"},
+	}
+	if got, want := Process("tts TTS TtS tts ENGINE", options), "lowercase initialism initialism speech engine"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestMarkdownPreservesConfiguredTagsAndLiteralReferences(t *testing.T) {
 	input := "**[laugh]** [ordinary] &amp;lt; \\&amp; &#x1F680; `&amp;`\n\n" +
 		"[laugh]: https://example.org\n[ordinary]: https://example.org"

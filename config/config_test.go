@@ -92,6 +92,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
       text_processing:
         markdown: {headings: omit, tables: narrate}
         emoji: {mode: preserve}
+        pronunciation: {case_sensitive: true}
         symbols:
           omit_url_scheme: false
           speak_ambiguous_slashes: false
@@ -109,6 +110,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
       replacements: {"→": "to", "!=": "does not equal"}
     pronunciation:
       enabled: true
+      case_sensitive: false
       replacements: {TTS: T T S}
     preserve_tags: ['[laugh]']
 `
@@ -120,7 +122,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	if !enabled || !options.Markdown || !options.Filenames || !options.NormalizeUnicode || !options.RemoveEmoji ||
 		!options.Symbols || !options.OmitURLScheme || !options.SpeakAmbiguousSlashes ||
 		options.SymbolReplacements["→"] != "to" ||
-		options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
+		!options.IgnorePronunciationCase || options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
 		t.Fatalf("global settings: enabled=%v, options=%+v", enabled, options)
 	}
 	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[0])
@@ -135,7 +137,8 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	if !enabled || !options.Markdown || !options.NormalizeUnicode || options.RemoveEmoji || !options.Symbols ||
 		options.OmitURLScheme || options.SpeakAmbiguousSlashes || options.MarkdownPolicies.Headings != "omit" ||
 		options.SymbolReplacements["→"] != "leads to" || options.SymbolReplacements["!="] != "does not equal" ||
-		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" {
+		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" ||
+		options.IgnorePronunciationCase || options.Replacements["TTS"] != "T T S" {
 		t.Fatalf("narrator settings: enabled=%v, options=%+v", enabled, options)
 	}
 	if cfg.TTS.TextProcessing.Symbols.Replacements["→"] != "to" {

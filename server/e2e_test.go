@@ -329,6 +329,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			config.Preset{ID: "slash-words", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
 				Symbols: config.Symbols{SpeakAmbiguousSlashes: &enabled, Replacements: map[string]string{"→": "right arrow"}},
 			}},
+			config.Preset{ID: "folded-pronunciation", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Pronunciation: config.Pronunciation{CaseSensitive: &disabled},
+			}},
 		)
 	})
 	for _, tc := range []struct {
@@ -340,6 +343,8 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
 			http.StatusOK, []string{"C plus plus.", "See the docs."}},
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"case-sensitive pronunciation", `{"input":"file.YAML"}`, http.StatusOK, []string{"file dot YAML"}},
+		{"preset case-insensitive pronunciation", `{"model":"folded-pronunciation","input":"file.YAML"}`, http.StatusOK, []string{"file dot yammel"}},
 		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,
 			http.StatusOK, []string{"Café 2 times 3."}},
 		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},

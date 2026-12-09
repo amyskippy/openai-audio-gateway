@@ -10,17 +10,18 @@ import (
 )
 
 type Options struct {
-	NormalizeUnicode      bool
-	Markdown              bool
-	MarkdownPolicies      MarkdownPolicies
-	RemoveEmoji           bool
-	Filenames             bool
-	Symbols               bool
-	OmitURLScheme         bool
-	SpeakAmbiguousSlashes bool
-	SymbolReplacements    map[string]string
-	Replacements          map[string]string
-	PreserveTags          []string
+	NormalizeUnicode        bool
+	Markdown                bool
+	MarkdownPolicies        MarkdownPolicies
+	RemoveEmoji             bool
+	Filenames               bool
+	Symbols                 bool
+	OmitURLScheme           bool
+	SpeakAmbiguousSlashes   bool
+	SymbolReplacements      map[string]string
+	IgnorePronunciationCase bool
+	Replacements            map[string]string
+	PreserveTags            []string
 }
 
 // Process applies the enabled stages in speech order.
@@ -68,7 +69,7 @@ func Process(input string, options Options) string {
 	if options.NormalizeUnicode && len(replacements) != 0 {
 		replacements = normalizeReplacements(replacements)
 	}
-	pronounce := pronunciationReplacer(replacements)
+	pronounce := pronunciationReplacer(replacements, options.IgnorePronunciationCase)
 	symbols := newSymbolRules(options.SymbolReplacements)
 	return mapProse(input, tags, func(prose string) string {
 		if options.Filenames || options.Symbols {

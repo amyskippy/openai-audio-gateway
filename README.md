@@ -132,6 +132,7 @@ tts:
         "!=": "does not equal"
     pronunciation:
       enabled: true
+      case_sensitive: true
       replacements:
         "C++": "C plus plus"
         "VRAM": "V RAM"
@@ -250,9 +251,14 @@ symbol entries are skipped inside URLs with a scheme.
 
 Set `pronunciation.enabled: true` to apply the dictionary in
 `pronunciation.replacements` after Unicode, Markdown, emoji, filename, and
-symbol processing.
-Rules match case-sensitive literal terms at word boundaries, prefer the longest
-match at each position, and apply once.
+symbol processing. Rules match literal terms at word boundaries, prefer the
+longest match at each position, and apply once.
+
+Rules are case-sensitive by default. Set `pronunciation.case_sensitive: false`
+globally or in a preset to make a rule for `yaml` match `YAML` and `Yaml` too.
+Case-insensitive matching uses Unicode simple case folding and leaves the casing
+of the remaining text intact. If keys differ only in case, the exact spelling
+wins when present. Otherwise, the first key in lexicographic order wins.
 
 With filename processing and the `yaml: yammel` rule enabled, `file.yaml`
 becomes `file dot yammel`. For a whole-filename rule, use its spoken form as the

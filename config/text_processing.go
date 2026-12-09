@@ -49,8 +49,9 @@ type Markdown struct {
 }
 
 type Pronunciation struct {
-	Enabled      *bool             `yaml:"enabled"`
-	Replacements map[string]string `yaml:"replacements"`
+	Enabled       *bool             `yaml:"enabled"`
+	CaseSensitive *bool             `yaml:"case_sensitive"`
+	Replacements  map[string]string `yaml:"replacements"`
 }
 
 // TextProcessingFor resolves the shared settings and the selected preset's overrides.
@@ -80,6 +81,8 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 		}
 	}
 	if textStageEnabled(base.Pronunciation.Enabled, override.Pronunciation.Enabled) {
+		caseSensitive := cmp.Or(override.Pronunciation.CaseSensitive, base.Pronunciation.CaseSensitive)
+		options.IgnorePronunciationCase = caseSensitive != nil && !*caseSensitive
 		options.Replacements = base.Pronunciation.Replacements
 		if override.Pronunciation.Replacements != nil {
 			options.Replacements = override.Pronunciation.Replacements

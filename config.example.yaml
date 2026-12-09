@@ -121,6 +121,7 @@ tts:
   #       "!=": "does not equal"
   #   pronunciation:
   #     enabled: true
+  #     case_sensitive: true             # false also matches other casing
   #     replacements:
   #       "C++": "C plus plus"
   #       "VRAM": "V RAM"
