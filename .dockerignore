@@ -1,5 +1,6 @@
-# Allow only the files needed to build the Go binary.
+# Allow the Go build inputs and the gateway license.
 **
+!LICENSE
 !go.mod
 !go.sum
 !main.go
@@ -7,5 +8,6 @@
 !logging/*.go
 !metrics/*.go
 !server/*.go
+!textproc/*.go
 !transcode/*.go
 **/*_test.go
