@@ -96,6 +96,7 @@ tts:
   #     form: NFC
   #   markdown:
   #     enabled: true
+  #     add_full_stops: false          # true punctuates paragraphs and explicit line breaks
   #     headings: sentence
   #     emphasis: strip
   #     links: label

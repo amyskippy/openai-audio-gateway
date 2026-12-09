@@ -46,6 +46,7 @@ type Emoji struct {
 
 type Markdown struct {
 	Enabled                   *bool `yaml:"enabled"`
+	AddFullStops              *bool `yaml:"add_full_stops"`
 	textproc.MarkdownPolicies `yaml:",inline"`
 }
 
@@ -62,6 +63,7 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	options := textproc.Options{
 		NormalizeUnicode:      textStageEnabled(base.Unicode.Enabled, override.Unicode.Enabled),
 		Markdown:              textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
+		MarkdownAddFullStops:  textStageEnabled(base.Markdown.AddFullStops, override.Markdown.AddFullStops),
 		MarkdownPolicies:      mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
 		RemoveEmoji:           cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
 		Filenames:             textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),

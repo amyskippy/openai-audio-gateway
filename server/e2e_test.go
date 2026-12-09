@@ -335,6 +335,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			config.Preset{ID: "filename-dashes", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
 				Filenames: config.Filenames{SpeakHyphens: &enabled},
 			}},
+			config.Preset{ID: "full-stops", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Markdown: config.Markdown{AddFullStops: &enabled},
+			}},
 		)
 	})
 	for _, tc := range []struct {
@@ -346,6 +349,8 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
 			http.StatusOK, []string{"C plus plus.", "See the docs."}},
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"markdown default paragraph", `{"input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level"}},
+		{"preset markdown full stop", `{"model":"full-stops","input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level."}},
 		{"default filename hyphen", `{"input":"a-b.csv"}`, http.StatusOK, []string{"a-b dot csv"}},
 		{"preset filename hyphen", `{"model":"filename-dashes","input":"a-b.csv"}`, http.StatusOK, []string{"a dash b dot csv"}},
 		{"case-sensitive pronunciation", `{"input":"file.YAML"}`, http.StatusOK, []string{"file dot YAML"}},

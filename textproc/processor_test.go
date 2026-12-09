@@ -65,6 +65,44 @@ func TestMarkdownElementPolicies(t *testing.T) {
 	}
 }
 
+func TestMarkdownAddsFullStopsToRenderedParagraphs(t *testing.T) {
+	input := "## Two layers of fix\n\n" +
+		"**1. Prompt-level (cheap, do this first)**\n\n" +
+		"System prompt for the TTS-facing model: *\"Respond in plain prose suitable for text-to-speech. No markdown, no lists, no code blocks unless asked to read code aloud.\"* " +
+		"This solves 80% of cases and costs nothing. It's not 100% reliable, so you still want a sanitizer as a backstop.\n\n" +
+		"**2. A normalizer pass in front of the TTS**"
+	want := "Two layers of fix.\n\n" +
+		"1. Prompt-level (cheap, do this first).\n\n" +
+		"System prompt for the TTS-facing model: \"Respond in plain prose suitable for text-to-speech. No markdown, no lists, no code blocks unless asked to read code aloud.\" " +
+		"This solves 80% of cases and costs nothing. It's not 100% reliable, so you still want a sanitizer as a backstop.\n\n" +
+		"2. A normalizer pass in front of the TTS."
+	if got := Process(input, Options{Markdown: true, MarkdownAddFullStops: true}); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := Process("**1. Prompt-level**", Options{Markdown: true}); got != "1. Prompt-level" {
+		t.Errorf("default rendering changed: %q", got)
+	}
+}
+
+func TestMarkdownAddsFullStopsOnlyAtExplicitBreaks(t *testing.T) {
+	input := "Soft\nwrap  \n   🚀  \n\"Question?\"\\\nThird<br>Wait…<br>End"
+	want := "Soft wrap. \"Question?\" Third. Wait… End."
+	if got := Process(input, Options{Markdown: true, MarkdownAddFullStops: true, RemoveEmoji: true}); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarkdownFullStopsRespectHeadingListAndCodePolicies(t *testing.T) {
+	input := "# Heading\n\n- List item  \n  Hard break\n\n```sh\necho example\n```"
+	options := Options{
+		Markdown: true, MarkdownAddFullStops: true,
+		MarkdownPolicies: MarkdownPolicies{Headings: "preserve", Lists: "preserve", CodeBlocks: "preserve"},
+	}
+	if got, want := Process(input, options), "Heading\n\nList item Hard break\n\necho example"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestPronunciationUsesLongestWholeTermsAndProtectsTags(t *testing.T) {
 	input := "C++ C C++17 VRAM VRAM2 caféVRAM audio.cpp audio.cpp. [laugh] laugh"
 	options := Options{

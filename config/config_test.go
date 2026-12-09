@@ -90,7 +90,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
     - id: narrator
       model: qwen3-tts
       text_processing:
-        markdown: {headings: omit, tables: narrate}
+        markdown: {headings: omit, tables: narrate, add_full_stops: false}
         emoji: {mode: preserve}
         filenames: {speak_hyphens: false}
         pronunciation: {case_sensitive: true}
@@ -101,7 +101,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
   text_processing:
     enabled: true
     unicode: {enabled: true, form: NFC}
-    markdown: {enabled: true, headings: preserve, links: url}
+    markdown: {enabled: true, headings: preserve, links: url, add_full_stops: true}
     emoji: {mode: remove}
     filenames: {enabled: true, speak_hyphens: true}
     symbols:
@@ -120,7 +120,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	options, enabled := cfg.TTS.TextProcessingFor(Preset{})
-	if !enabled || !options.Markdown || !options.Filenames || !options.SpeakFilenameHyphens ||
+	if !enabled || !options.Markdown || !options.MarkdownAddFullStops || !options.Filenames || !options.SpeakFilenameHyphens ||
 		!options.NormalizeUnicode || !options.RemoveEmoji ||
 		!options.Symbols || !options.OmitURLScheme || !options.SpeakAmbiguousSlashes ||
 		options.SymbolReplacements["→"] != "to" ||
@@ -136,7 +136,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 		t.Fatal("raw preset enables processing")
 	}
 	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[2])
-	if !enabled || !options.Markdown || !options.NormalizeUnicode || options.RemoveEmoji || !options.Symbols ||
+	if !enabled || !options.Markdown || options.MarkdownAddFullStops || !options.NormalizeUnicode || options.RemoveEmoji || !options.Symbols ||
 		!options.Filenames || options.SpeakFilenameHyphens ||
 		options.OmitURLScheme || options.SpeakAmbiguousSlashes || options.MarkdownPolicies.Headings != "omit" ||
 		options.SymbolReplacements["→"] != "leads to" || options.SymbolReplacements["!="] != "does not equal" ||

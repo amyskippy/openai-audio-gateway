@@ -12,6 +12,7 @@ import (
 type Options struct {
 	NormalizeUnicode        bool
 	Markdown                bool
+	MarkdownAddFullStops    bool
 	MarkdownPolicies        MarkdownPolicies
 	RemoveEmoji             bool
 	Filenames               bool
@@ -55,7 +56,7 @@ func Process(input string, options Options) string {
 		return prose
 	}
 	if options.Markdown {
-		input = renderMarkdown(input, tags, options.MarkdownPolicies, filterEmoji)
+		input = renderMarkdown(input, tags, options, filterEmoji)
 		if options.NormalizeUnicode {
 			// Rendering can join characters or introduce them through entities.
 			input = norm.NFC.String(input)

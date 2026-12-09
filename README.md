@@ -108,6 +108,7 @@ tts:
       form: NFC
     markdown:
       enabled: true
+      add_full_stops: false
       headings: sentence
       emphasis: strip
       links: label
@@ -167,6 +168,13 @@ contains equivalent keys, the NFC spelling takes precedence when present.
 Markdown processing uses Goldmark to read Markdown as speech. The defaults
 below also apply to configurations that set only `markdown.enabled: true`.
 [Goldmark](https://github.com/yuin/goldmark)
+
+Set `markdown.add_full_stops: true` to add a sentence stop to rendered
+paragraphs and explicit line breaks that lack one. For example,
+`**1. Prompt-level (cheap, do this first)**` becomes
+`1. Prompt-level (cheap, do this first).`. Soft line wraps stay part of the
+same sentence. The flag defaults to false and can be overridden per preset.
+Headings, preserved lists, and code blocks follow their own policies.
 
 | Element | Default | Other values |
 | --- | --- | --- |

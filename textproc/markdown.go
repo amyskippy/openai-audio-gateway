@@ -2,6 +2,7 @@ package textproc
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
@@ -20,7 +21,8 @@ var markdown = goldmark.New(
 	goldmark.WithParserOptions(parser.WithInlineParsers(util.Prioritized(speechTagParser{}, 150))),
 )
 
-func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPolicies, filterEmoji func(string) string) string {
+func renderMarkdown(input string, tags map[string]struct{}, options Options, filterEmoji func(string) string) string {
+	policies := options.MarkdownPolicies
 	ctx := parser.NewContext()
 	ctx.Set(speechTagsKey, tags)
 	source := []byte(input)
@@ -28,8 +30,7 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 	var output strings.Builder
 	listDepth := 0
 	renderText := func(node ast.Node) string {
-		// Filter before adding synthetic punctuation or table labels.
-		return strings.TrimSpace(filterEmoji(renderInline(node, source, policies)))
+		return renderInline(node, source, policies, filterEmoji, false)
 	}
 	const paragraphBreak = "\n\n"
 	separator := paragraphBreak
@@ -89,8 +90,10 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 			}
 			return ast.WalkSkipChildren, nil
 		case ast.KindParagraph, ast.KindTextBlock:
-			spoken := renderText(node)
-			if listDepth > 0 && policies.Lists != "preserve" {
+			listSentence := listDepth > 0 && policies.Lists != "preserve"
+			addFullStops := options.MarkdownAddFullStops && (listDepth == 0 || listSentence)
+			spoken := renderInline(node, source, policies, filterEmoji, addFullStops)
+			if listSentence && !addFullStops {
 				spoken = endSentence(spoken)
 			}
 			writeBlock(spoken)
@@ -102,7 +105,10 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 }
 
 func endSentence(spoken string) string {
-	last, _ := utf8.DecodeLastRuneInString(strings.TrimRight(spoken, "\"'”’»)]}"))
+	ending := strings.TrimRightFunc(spoken, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("\"'”’»)]}", r)
+	})
+	last, _ := utf8.DecodeLastRuneInString(ending)
 	if spoken != "" && !strings.ContainsRune(".!?…。！？", last) {
 		return spoken + "."
 	}
@@ -148,8 +154,27 @@ func narrateTable(table ast.Node, renderText func(ast.Node) string) string {
 	return strings.Join(rows, "\n\n")
 }
 
-func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) string {
-	var output strings.Builder
+func renderInline(block ast.Node, source []byte, policies MarkdownPolicies, filterEmoji func(string) string, addFullStops bool) string {
+	var line, output strings.Builder
+	finishLine := func() {
+		// Filter before adding punctuation so an omitted line stays empty.
+		spoken := strings.TrimSpace(filterEmoji(line.String()))
+		line.Reset()
+		if spoken == "" {
+			return
+		}
+		if output.Len() != 0 {
+			output.WriteByte(' ')
+		}
+		output.WriteString(endSentence(spoken))
+	}
+	hardBreak := func() {
+		if addFullStops {
+			finishLine()
+		} else {
+			line.WriteByte(' ')
+		}
+	}
 	_ = ast.Walk(block, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -158,18 +183,20 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) stri
 		case *ast.Text:
 			value := n.Segment.Value(source)
 			if n.IsRaw() {
-				output.Write(value)
+				line.Write(value)
 			} else {
-				output.Write(decodeText(value))
+				line.Write(decodeText(value))
 			}
-			if n.SoftLineBreak() || n.HardLineBreak() {
-				output.WriteByte(' ')
+			if n.HardLineBreak() {
+				hardBreak()
+			} else if n.SoftLineBreak() {
+				line.WriteByte(' ')
 			}
 		case *ast.String:
 			if n.IsRaw() || n.IsCode() {
-				output.Write(n.Value)
+				line.Write(n.Value)
 			} else {
-				output.Write(decodeText(n.Value))
+				line.Write(decodeText(n.Value))
 			}
 		case *ast.Emphasis:
 			if policies.Emphasis == "omit" {
@@ -178,7 +205,7 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) stri
 		case *ast.Link:
 			switch policies.Links {
 			case "url":
-				output.Write(decodeText(n.Destination))
+				line.Write(decodeText(n.Destination))
 				return ast.WalkSkipChildren, nil
 			case "omit":
 				return ast.WalkSkipChildren, nil
@@ -186,10 +213,10 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) stri
 		case *ast.AutoLink:
 			switch policies.Links {
 			case "url":
-				output.Write(n.URL(source))
+				line.Write(n.URL(source))
 			case "omit":
 			default:
-				output.Write(n.Label(source))
+				line.Write(n.Label(source))
 			}
 		case *ast.Image:
 			if policies.Images == "omit" {
@@ -201,16 +228,16 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) stri
 			}
 			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 				value := c.(*ast.Text).Value(source)
-				line, split := strings.CutSuffix(string(value), "\n")
-				output.WriteString(line)
+				chunk, split := strings.CutSuffix(string(value), "\n")
+				line.WriteString(chunk)
 				if split {
-					output.WriteByte(' ')
+					line.WriteByte(' ')
 				}
 			}
 			return ast.WalkSkipChildren, nil
 		case *ast.RawHTML:
 			if tag := strings.ToLower(string(n.Segments.Value(source))); tag == "<br>" || tag == "<br/>" || tag == "<br />" {
-				output.WriteByte(' ')
+				hardBreak()
 			}
 		case *extast.Strikethrough:
 			if policies.Strikethrough != "preserve" {
@@ -219,6 +246,10 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) stri
 		}
 		return ast.WalkContinue, nil
 	})
+	if !addFullStops {
+		return strings.TrimSpace(filterEmoji(line.String()))
+	}
+	finishLine()
 	return output.String()
 }
 
