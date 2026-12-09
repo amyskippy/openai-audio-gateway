@@ -93,6 +93,17 @@ tts:
   #   enabled: true
   #   markdown:
   #     enabled: true
+  #     headings: sentence
+  #     emphasis: strip
+  #     links: label
+  #     images: alt_text
+  #     code_blocks: omit
+  #     inline_code: preserve
+  #     tables: omit
+  #     lists: sentence
+  #     blockquotes: preserve
+  #     strikethrough: omit
+  #     horizontal_rules: pause
   #   # Optional. Speak filename dots before pronunciation.
   #   # filenames:
   #   #   enabled: true

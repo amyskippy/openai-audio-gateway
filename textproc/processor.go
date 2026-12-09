@@ -4,10 +4,11 @@ package textproc
 import "strings"
 
 type Options struct {
-	Markdown     bool
-	Filenames    bool
-	Replacements map[string]string
-	PreserveTags []string
+	Markdown         bool
+	MarkdownPolicies MarkdownPolicies
+	Filenames        bool
+	Replacements     map[string]string
+	PreserveTags     []string
 }
 
 // Process renders Markdown, speaks filename dots, then applies pronunciation rules.
@@ -20,7 +21,7 @@ func Process(input string, options Options) string {
 		}
 	}
 	if options.Markdown {
-		input = renderMarkdown(input, tags)
+		input = renderMarkdown(input, tags, options.MarkdownPolicies)
 	}
 	if !options.Filenames && len(options.Replacements) == 0 {
 		return input

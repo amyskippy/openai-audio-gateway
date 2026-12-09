@@ -105,6 +105,17 @@ tts:
     enabled: true
     markdown:
       enabled: true
+      headings: sentence
+      emphasis: strip
+      links: label
+      images: alt_text
+      code_blocks: omit
+      inline_code: preserve
+      tables: omit
+      lists: sentence
+      blockquotes: preserve
+      strikethrough: omit
+      horizontal_rules: pause
     filenames:
       enabled: true
     pronunciation:
@@ -131,11 +142,27 @@ text, the gateway returns HTTP 400 with `empty_processed_input`.
 
 #### `markdown`
 
-Markdown processing uses [Goldmark](https://github.com/yuin/goldmark). It speaks
-link labels, image descriptions, blockquotes, and inline code. It removes
-emphasis formatting, adds sentence stops to headings
-and list items, and uses paragraph breaks for pauses. It skips code blocks,
-tables, HTML blocks, and struck-out text.
+Markdown processing uses Goldmark to read Markdown as speech. The defaults
+below also apply to configurations that set only `markdown.enabled: true`.
+[Goldmark](https://github.com/yuin/goldmark)
+
+| Element | Default | Other values |
+| --- | --- | --- |
+| `headings` | `sentence` adds a sentence stop when needed | `preserve` keeps the text as written, `omit` skips the heading |
+| `emphasis` | `strip` keeps the text inside bold or italic markup | `omit` skips the emphasized text |
+| `links` | `label` reads the visible label | `url` reads the destination, `omit` skips the link |
+| `images` | `alt_text` reads the image description | `omit` skips the image |
+| `code_blocks` | `omit` skips fenced and indented code blocks | `preserve` reads the code inside the block |
+| `inline_code` | `preserve` reads the code inside the backticks | `omit` skips it |
+| `tables` | `omit` skips the table | `narrate` reads each row as column names followed by cell values |
+| `lists` | `sentence` adds sentence stops to list text | `preserve` keeps the text as written, `omit` skips the entire list |
+| `blockquotes` | `preserve` reads the quoted text | `omit` skips the quote |
+| `strikethrough` | `omit` skips struck-out text | `preserve` reads the text inside the markup |
+| `horizontal_rules` | `pause` keeps a paragraph break at the divider | `omit` joins the surrounding text with a space |
+
+HTML blocks are skipped. Presets can override individual Markdown policies.
+For example, a preset can set `markdown: {tables: narrate}` and inherit the
+Markdown enable switch and all other policies.
 
 #### `filenames`
 

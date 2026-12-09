@@ -16,6 +16,7 @@ import (
 	"github.com/crawlingweapon/openai-audio-gateway/config"
 	"github.com/crawlingweapon/openai-audio-gateway/logging"
 	"github.com/crawlingweapon/openai-audio-gateway/metrics"
+	"github.com/crawlingweapon/openai-audio-gateway/textproc"
 )
 
 // mockWAV builds a tiny valid WAV so STT passthrough (transcode: auto)
@@ -308,15 +309,18 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		cfg.TTS.MaxInputChars = 21
 		cfg.TTS.TextProcessing = config.TextProcessing{
 			Enabled:   &enabled,
-			Markdown:  config.TextStage{Enabled: &enabled},
+			Markdown:  config.Markdown{Enabled: &enabled},
 			Filenames: config.TextStage{Enabled: &enabled},
 			Pronunciation: config.Pronunciation{
 				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
 			},
 		}
-		cfg.TTS.Presets = append(cfg.TTS.Presets, config.Preset{
-			ID: "raw", Model: "qwen3-tts", TextProcessing: config.TextProcessing{Enabled: &disabled},
-		})
+		cfg.TTS.Presets = append(cfg.TTS.Presets,
+			config.Preset{ID: "raw", Model: "qwen3-tts", TextProcessing: config.TextProcessing{Enabled: &disabled}},
+			config.Preset{ID: "body-only", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Markdown: config.Markdown{MarkdownPolicies: textproc.MarkdownPolicies{Headings: "omit", Tables: "narrate"}},
+			}},
+		)
 	})
 	for _, tc := range []struct {
 		name   string
@@ -327,6 +331,8 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
 			http.StatusOK, []string{"C plus plus.", "See the docs."}},
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
+			http.StatusOK, []string{"Word: yammel."}},
 		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},
 		{"empty", "{\"input\":\"```bash\\nskip\\n```\"}", http.StatusBadRequest, nil},
 	} {

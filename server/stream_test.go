@@ -54,7 +54,7 @@ func TestTTSStreamsMP3BeforeUpstreamFinishes(t *testing.T) {
 		enabled := true
 		cfg.TTS.TextProcessing = config.TextProcessing{
 			Enabled:  &enabled,
-			Markdown: config.TextStage{Enabled: &enabled},
+			Markdown: config.Markdown{Enabled: &enabled},
 		}
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

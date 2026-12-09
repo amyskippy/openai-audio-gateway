@@ -84,9 +84,13 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
     - id: raw
       model: qwen3-tts
       text_processing: {enabled: false}
+    - id: narrator
+      model: qwen3-tts
+      text_processing:
+        markdown: {headings: omit, tables: narrate}
   text_processing:
     enabled: true
-    markdown: {enabled: true}
+    markdown: {enabled: true, headings: preserve, links: url}
     filenames: {enabled: true}
     pronunciation:
       enabled: true
@@ -107,6 +111,11 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	}
 	if _, enabled := cfg.TTS.TextProcessingFor(cfg.TTS.Presets[1]); enabled {
 		t.Fatal("raw preset enables processing")
+	}
+	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[2])
+	if !enabled || !options.Markdown || options.MarkdownPolicies.Headings != "omit" ||
+		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" {
+		t.Fatalf("narrator settings: enabled=%v, options=%+v", enabled, options)
 	}
 }
 
@@ -131,6 +140,9 @@ func TestValidationErrors(t *testing.T) {
 		"bad channels":             minimal + "  streaming: {sample_rate: 24000, channels: 3}\n",
 		"empty pronunciation term": minimal + "  text_processing: {pronunciation: {replacements: {'': ignored}}}\n",
 		"bad preset tag":           minimal + "      text_processing: {preserve_tags: [sigh]}\n",
+		"unknown Markdown key":     minimal + "  text_processing: {markdown: {link: url}}\n",
+		"invalid Markdown policy":  minimal + "  text_processing: {markdown: {tables: preserve}}\n",
+		"invalid preset policy":    minimal + "      text_processing: {markdown: {headings: narrate}}\n",
 	}
 	for name, content := range cases {
 		if _, err := Load(write(t, content)); err == nil {

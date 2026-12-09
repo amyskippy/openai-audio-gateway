@@ -1,7 +1,9 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/crawlingweapon/openai-audio-gateway/textproc"
@@ -10,7 +12,7 @@ import (
 // TextProcessing uses nil to distinguish inherited settings from explicit overrides.
 type TextProcessing struct {
 	Enabled       *bool         `yaml:"enabled"`
-	Markdown      TextStage     `yaml:"markdown"`
+	Markdown      Markdown      `yaml:"markdown"`
 	Filenames     TextStage     `yaml:"filenames"`
 	Pronunciation Pronunciation `yaml:"pronunciation"`
 	PreserveTags  []string      `yaml:"preserve_tags"`
@@ -18,6 +20,11 @@ type TextProcessing struct {
 
 type TextStage struct {
 	Enabled *bool `yaml:"enabled"`
+}
+
+type Markdown struct {
+	Enabled                   *bool `yaml:"enabled"`
+	textproc.MarkdownPolicies `yaml:",inline"`
 }
 
 type Pronunciation struct {
@@ -30,9 +37,10 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	base, override := t.TextProcessing, preset.TextProcessing
 	enabled := textStageEnabled(base.Enabled, override.Enabled)
 	options := textproc.Options{
-		Markdown:     textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
-		Filenames:    textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
-		PreserveTags: base.PreserveTags,
+		Markdown:         textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
+		MarkdownPolicies: mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
+		Filenames:        textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
+		PreserveTags:     base.PreserveTags,
 	}
 	if override.PreserveTags != nil {
 		options.PreserveTags = override.PreserveTags
@@ -46,6 +54,22 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	return options, enabled && (options.Markdown || options.Filenames || len(options.Replacements) != 0)
 }
 
+func mergeMarkdownPolicies(base, override textproc.MarkdownPolicies) textproc.MarkdownPolicies {
+	return textproc.MarkdownPolicies{
+		Headings:        cmp.Or(override.Headings, base.Headings),
+		Emphasis:        cmp.Or(override.Emphasis, base.Emphasis),
+		Links:           cmp.Or(override.Links, base.Links),
+		Images:          cmp.Or(override.Images, base.Images),
+		CodeBlocks:      cmp.Or(override.CodeBlocks, base.CodeBlocks),
+		InlineCode:      cmp.Or(override.InlineCode, base.InlineCode),
+		Tables:          cmp.Or(override.Tables, base.Tables),
+		Lists:           cmp.Or(override.Lists, base.Lists),
+		Blockquotes:     cmp.Or(override.Blockquotes, base.Blockquotes),
+		Strikethrough:   cmp.Or(override.Strikethrough, base.Strikethrough),
+		HorizontalRules: cmp.Or(override.HorizontalRules, base.HorizontalRules),
+	}
+}
+
 func textStageEnabled(base, override *bool) bool {
 	if override != nil {
 		return *override
@@ -54,6 +78,9 @@ func textStageEnabled(base, override *bool) bool {
 }
 
 func (p TextProcessing) validate(path string) error {
+	if err := p.Markdown.validate(path + ".markdown"); err != nil {
+		return err
+	}
 	for term := range p.Pronunciation.Replacements {
 		if term == "" || term != strings.TrimSpace(term) {
 			return fmt.Errorf("%s.pronunciation.replacements: invalid term %q", path, term)
@@ -63,6 +90,31 @@ func (p TextProcessing) validate(path string) error {
 		if len(tag) < 3 || tag[0] != '[' || tag[len(tag)-1] != ']' ||
 			strings.ContainsAny(tag[1:len(tag)-1], "[]\r\n") || strings.TrimSpace(tag[1:len(tag)-1]) == "" {
 			return fmt.Errorf("%s.preserve_tags: expected a bracketed tag, got %q", path, tag)
+		}
+	}
+	return nil
+}
+
+func (p Markdown) validate(path string) error {
+	fields := []struct {
+		name, value string
+		allowed     []string
+	}{
+		{"headings", p.Headings, []string{"sentence", "preserve", "omit"}},
+		{"emphasis", p.Emphasis, []string{"strip", "omit"}},
+		{"links", p.Links, []string{"label", "url", "omit"}},
+		{"images", p.Images, []string{"alt_text", "omit"}},
+		{"code_blocks", p.CodeBlocks, []string{"omit", "preserve"}},
+		{"inline_code", p.InlineCode, []string{"preserve", "omit"}},
+		{"tables", p.Tables, []string{"omit", "narrate"}},
+		{"lists", p.Lists, []string{"sentence", "preserve", "omit"}},
+		{"blockquotes", p.Blockquotes, []string{"preserve", "omit"}},
+		{"strikethrough", p.Strikethrough, []string{"omit", "preserve"}},
+		{"horizontal_rules", p.HorizontalRules, []string{"pause", "omit"}},
+	}
+	for _, field := range fields {
+		if field.value != "" && !slices.Contains(field.allowed, field.value) {
+			return fmt.Errorf("%s.%s: unknown %q (want %s)", path, field.name, field.value, strings.Join(field.allowed, ", "))
 		}
 	}
 	return nil

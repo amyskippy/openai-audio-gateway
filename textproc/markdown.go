@@ -20,41 +20,76 @@ var markdown = goldmark.New(
 	goldmark.WithParserOptions(parser.WithInlineParsers(util.Prioritized(speechTagParser{}, 150))),
 )
 
-func renderMarkdown(input string, tags map[string]struct{}) string {
+func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPolicies) string {
 	ctx := parser.NewContext()
 	ctx.Set(speechTagsKey, tags)
 	source := []byte(input)
 	doc := markdown.Parser().Parse(text.NewReader(source), parser.WithContext(ctx))
 	var output strings.Builder
 	listDepth := 0
+	const paragraphBreak = "\n\n"
+	separator := paragraphBreak
+	writeBlock := func(spoken string) {
+		if strings.TrimSpace(spoken) == "" {
+			return
+		}
+		if output.Len() != 0 {
+			output.WriteString(separator)
+		}
+		output.WriteString(spoken)
+		separator = paragraphBreak
+	}
 	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-		switch node.Kind() {
-		case ast.KindCodeBlock, ast.KindFencedCodeBlock, ast.KindHTMLBlock, extast.KindTable, ast.KindThematicBreak:
-			// A paragraph break already gives surrounding text a pause.
-			return ast.WalkSkipChildren, nil
-		case ast.KindListItem:
-			if entering {
-				listDepth++
-			} else {
+		if !entering {
+			if node.Kind() == ast.KindListItem {
 				listDepth--
 			}
-		case ast.KindParagraph, ast.KindHeading, ast.KindTextBlock:
-			if !entering {
-				break
+			return ast.WalkContinue, nil
+		}
+		switch node.Kind() {
+		case ast.KindHTMLBlock:
+			return ast.WalkSkipChildren, nil
+		case ast.KindCodeBlock, ast.KindFencedCodeBlock:
+			if policies.CodeBlocks == "preserve" {
+				writeBlock(strings.TrimRight(string(node.Lines().Value(source)), "\r\n"))
 			}
-			spoken := strings.TrimSpace(renderInline(node, source))
-			if spoken != "" {
-				if output.Len() != 0 {
-					output.WriteString("\n\n")
-				}
-				output.WriteString(spoken)
-				if listDepth > 0 || node.Kind() == ast.KindHeading {
-					last, _ := utf8.DecodeLastRuneInString(strings.TrimRight(spoken, "\"'”’»)]}"))
-					if !strings.ContainsRune(".!?…。！？", last) {
-						output.WriteByte('.')
-					}
-				}
+			return ast.WalkSkipChildren, nil
+		case extast.KindTable:
+			if policies.Tables == "narrate" {
+				writeBlock(narrateTable(node, source, policies))
 			}
+			return ast.WalkSkipChildren, nil
+		case ast.KindThematicBreak:
+			separator = paragraphBreak
+			if policies.HorizontalRules == "omit" {
+				separator = " "
+			}
+			return ast.WalkSkipChildren, nil
+		case ast.KindBlockquote:
+			if policies.Blockquotes == "omit" {
+				return ast.WalkSkipChildren, nil
+			}
+		case ast.KindList:
+			if policies.Lists == "omit" {
+				return ast.WalkSkipChildren, nil
+			}
+		case ast.KindListItem:
+			listDepth++
+		case ast.KindHeading:
+			if policies.Headings != "omit" {
+				spoken := strings.TrimSpace(renderInline(node, source, policies))
+				if policies.Headings != "preserve" {
+					spoken = endSentence(spoken)
+				}
+				writeBlock(spoken)
+			}
+			return ast.WalkSkipChildren, nil
+		case ast.KindParagraph, ast.KindTextBlock:
+			spoken := strings.TrimSpace(renderInline(node, source, policies))
+			if listDepth > 0 && policies.Lists != "preserve" {
+				spoken = endSentence(spoken)
+			}
+			writeBlock(spoken)
 			return ast.WalkSkipChildren, nil
 		}
 		return ast.WalkContinue, nil
@@ -62,7 +97,54 @@ func renderMarkdown(input string, tags map[string]struct{}) string {
 	return output.String()
 }
 
-func renderInline(block ast.Node, source []byte) string {
+func endSentence(spoken string) string {
+	last, _ := utf8.DecodeLastRuneInString(strings.TrimRight(spoken, "\"'”’»)]}"))
+	if spoken != "" && !strings.ContainsRune(".!?…。！？", last) {
+		return spoken + "."
+	}
+	return spoken
+}
+
+func narrateTable(table ast.Node, source []byte, policies MarkdownPolicies) string {
+	header := table.FirstChild()
+	if header == nil {
+		return ""
+	}
+	var headings []string
+	for cell := header.FirstChild(); cell != nil; cell = cell.NextSibling() {
+		headings = append(headings, strings.TrimSpace(renderInline(cell, source, policies)))
+	}
+	if header.NextSibling() == nil {
+		var spoken []string
+		for _, heading := range headings {
+			if heading != "" {
+				spoken = append(spoken, endSentence(heading))
+			}
+		}
+		return strings.Join(spoken, " ")
+	}
+	var rows []string
+	for row := header.NextSibling(); row != nil; row = row.NextSibling() {
+		var values []string
+		column := 0
+		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+			value := strings.TrimSpace(renderInline(cell, source, policies))
+			if value != "" {
+				if column < len(headings) && headings[column] != "" {
+					value = headings[column] + ": " + value
+				}
+				values = append(values, endSentence(value))
+			}
+			column++
+		}
+		if len(values) != 0 {
+			rows = append(rows, strings.Join(values, " "))
+		}
+	}
+	return strings.Join(rows, "\n\n")
+}
+
+func renderInline(block ast.Node, source []byte, policies MarkdownPolicies) string {
 	var output strings.Builder
 	_ = ast.Walk(block, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -85,9 +167,34 @@ func renderInline(block ast.Node, source []byte) string {
 			} else {
 				output.Write(decodeText(n.Value))
 			}
+		case *ast.Emphasis:
+			if policies.Emphasis == "omit" {
+				return ast.WalkSkipChildren, nil
+			}
+		case *ast.Link:
+			switch policies.Links {
+			case "url":
+				output.Write(decodeText(n.Destination))
+				return ast.WalkSkipChildren, nil
+			case "omit":
+				return ast.WalkSkipChildren, nil
+			}
 		case *ast.AutoLink:
-			output.Write(n.Label(source))
+			switch policies.Links {
+			case "url":
+				output.Write(n.URL(source))
+			case "omit":
+			default:
+				output.Write(n.Label(source))
+			}
+		case *ast.Image:
+			if policies.Images == "omit" {
+				return ast.WalkSkipChildren, nil
+			}
 		case *ast.CodeSpan:
+			if policies.InlineCode == "omit" {
+				return ast.WalkSkipChildren, nil
+			}
 			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 				value := c.(*ast.Text).Value(source)
 				line, split := strings.CutSuffix(string(value), "\n")
@@ -102,7 +209,9 @@ func renderInline(block ast.Node, source []byte) string {
 				output.WriteByte(' ')
 			}
 		case *extast.Strikethrough:
-			return ast.WalkSkipChildren, nil
+			if policies.Strikethrough != "preserve" {
+				return ast.WalkSkipChildren, nil
+			}
 		}
 		return ast.WalkContinue, nil
 	})
