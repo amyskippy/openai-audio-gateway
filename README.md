@@ -93,9 +93,10 @@ voices ignore `instructions` — the field is harmless there, and presets carry
 both `voice` and `instructions` so switching upstream flavor never touches the
 gateway.
 
-### Streaming read-aloud in LibreChat
+### Streaming MP3 playback
 
-Set these fields in the gateway's existing `tts` section:
+Streaming lets compatible clients start playback while the upstream is still
+generating speech. Set these fields in the gateway's existing `tts` section:
 
 ```yaml
 tts:

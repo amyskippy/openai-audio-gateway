@@ -80,8 +80,8 @@ tts:
   #   mp3 | wav | opus | flac | aac | pcm -> transcode upstream output to it
   response_format_if_unspecified: passthrough
   # Enable progressive MP3 output for streaming-mode audio.cpp models.
-  # Set response_format_if_unspecified to mp3 for LibreChat. Use the model's
-  # actual PCM output rate and channel count for every TTS upstream here.
+  # Set response_format_if_unspecified to mp3 for clients that omit the format.
+  # Use the model's actual PCM rate and channel count for every TTS upstream here.
   # streaming:
   #   sample_rate: 24000
   #   channels: 1
