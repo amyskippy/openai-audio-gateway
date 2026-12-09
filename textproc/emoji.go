@@ -8,7 +8,7 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-func removeEmoji(input string) string {
+func removeEmoji(input string, symbols map[string]string) string {
 	if len(input) == utf8.RuneCountInString(input) {
 		return input
 	}
@@ -17,7 +17,7 @@ func removeEmoji(input string) string {
 	clusters := uniseg.NewGraphemes(input)
 	for clusters.Next() {
 		offset, _ := clusters.Positions()
-		if isEmojiCluster(clusters.Str()) {
+		if isEmojiCluster(clusters.Str(), symbols) {
 			if removedAt < 0 {
 				removedAt = offset
 			}
@@ -49,14 +49,15 @@ func removeEmoji(input string) string {
 	return output.String()
 }
 
-func isEmojiCluster(cluster string) bool {
+func isEmojiCluster(cluster string, symbols map[string]string) bool {
 	if strings.ContainsRune(cluster, '\uFE0E') {
 		return false // Explicit text presentation.
 	}
 	key := strings.ReplaceAll(cluster, "\uFE0F", "")
 	if key == cluster {
 		r, size := utf8.DecodeRuneInString(cluster)
-		if _, isSymbol := spokenSymbols[r]; size == len(cluster) && isSymbol {
+		_, builtin := spokenSymbols[r]
+		if _, configured := symbols[cluster]; size == len(cluster) && (builtin || configured) {
 			return false // Text symbols such as © and ↔ also have emoji forms.
 		}
 	}

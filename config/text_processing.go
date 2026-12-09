@@ -3,8 +3,10 @@ package config
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/crawlingweapon/openai-audio-gateway/textproc"
 )
@@ -26,9 +28,10 @@ type TextStage struct {
 }
 
 type Symbols struct {
-	Enabled               *bool `yaml:"enabled"`
-	OmitURLScheme         *bool `yaml:"omit_url_scheme"`
-	SpeakAmbiguousSlashes *bool `yaml:"speak_ambiguous_slashes"`
+	Enabled               *bool             `yaml:"enabled"`
+	OmitURLScheme         *bool             `yaml:"omit_url_scheme"`
+	SpeakAmbiguousSlashes *bool             `yaml:"speak_ambiguous_slashes"`
+	Replacements          map[string]string `yaml:"replacements"`
 }
 
 type Unicode struct {
@@ -67,6 +70,14 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	}
 	if override.PreserveTags != nil {
 		options.PreserveTags = override.PreserveTags
+	}
+	if options.Symbols {
+		options.SymbolReplacements = base.Symbols.Replacements
+		if len(override.Symbols.Replacements) != 0 {
+			options.SymbolReplacements = make(map[string]string, len(base.Symbols.Replacements)+len(override.Symbols.Replacements))
+			maps.Copy(options.SymbolReplacements, base.Symbols.Replacements)
+			maps.Copy(options.SymbolReplacements, override.Symbols.Replacements)
+		}
 	}
 	if textStageEnabled(base.Pronunciation.Enabled, override.Pronunciation.Enabled) {
 		options.Replacements = base.Pronunciation.Replacements
@@ -114,6 +125,14 @@ func (p TextProcessing) validate(path string) error {
 	}
 	if err := p.Markdown.validate(path + ".markdown"); err != nil {
 		return err
+	}
+	for key, value := range p.Symbols.Replacements {
+		if key == "" || strings.ContainsFunc(key, unicode.IsSpace) {
+			return fmt.Errorf("%s.symbols.replacements: expected a nonempty key without whitespace, got %q", path, key)
+		}
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("%s.symbols.replacements: empty reading for %q", path, key)
+		}
 	}
 	for term := range p.Pronunciation.Replacements {
 		if term == "" || term != strings.TrimSpace(term) {

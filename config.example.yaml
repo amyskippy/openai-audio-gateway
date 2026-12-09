@@ -116,6 +116,9 @@ tts:
   #     enabled: false                  # Unicode readings and context-aware forward slashes
   #     omit_url_scheme: false          # true skips https:// and speaks the path slashes
   #     speak_ambiguous_slashes: false  # true reads example/docs as "example slash docs"
+  #     replacements:                  # original symbol or sequence -> spoken text
+  #       "→": "to"
+  #       "!=": "does not equal"
   #   pronunciation:
   #     enabled: true
   #     replacements:

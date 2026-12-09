@@ -235,3 +235,37 @@ func TestSpeakAmbiguousSlashesKeepsNumericReadings(t *testing.T) {
 		t.Fatalf("disabled symbols changed input: %q", got)
 	}
 }
+
+func TestSymbolReplacementsUseLongestMatchAndKeepSlashContext(t *testing.T) {
+	options := Options{
+		Symbols: true, OmitURLScheme: true, SpeakAmbiguousSlashes: true,
+		SymbolReplacements: map[string]string{
+			"→": "to", "!=": "does not equal", "=": "equals", "C++": "C plus plus",
+			"+": "plus", "/": "forward slash", "8/2": "eight slash two", "←": "→",
+		},
+		PreserveTags: []string{"[A!=B]"},
+	}
+	input := "A!=B. C++ → C. D+E=F. 8/2 and example/docs. https://example.org/docs?a=8/2 [A!=B] ←"
+	want := "A does not equal B. C plus plus to C. D plus E equals F. 8 divided by 2 and example forward slash docs. " +
+		"example.org forward slash docs?a=8 forward slash 2 [A!=B] →"
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := Process("ObjectiveC++.", Options{Symbols: true, SymbolReplacements: map[string]string{"C++": "C plus plus"}}); got != "ObjectiveC++." {
+		t.Fatalf("replacement matched inside a word: %q", got)
+	}
+	options.Symbols = false
+	if got := Process("A!=B.", options); got != "A!=B." {
+		t.Fatalf("disabled symbols changed input: %q", got)
+	}
+}
+
+func TestConfiguredTextSymbolWithEmojiRemovalAndNFC(t *testing.T) {
+	options := Options{
+		Symbols: true, RemoveEmoji: true, NormalizeUnicode: true,
+		SymbolReplacements: map[string]string{"✔": "check mark", "Ω": "ohm"},
+	}
+	if got := Process("✔ ✔️ Ω.", options); got != "check mark ohm." {
+		t.Fatalf("got %q, want %q", got, "check mark ohm.")
+	}
+}

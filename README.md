@@ -127,6 +127,9 @@ tts:
       enabled: true
       omit_url_scheme: false
       speak_ambiguous_slashes: false
+      replacements:
+        "→": "to"
+        "!=": "does not equal"
     pronunciation:
       enabled: true
       replacements:
@@ -232,9 +235,16 @@ say `example slash docs` for `example/docs` and `A slash B` for `A/B`.
 The token must contain a letter. Division still takes priority, and
 `24/7` and numeric dates keep their existing readings.
 
-Other ASCII operators, currencies, decimals, and version numbers pass through this
-stage. For a custom reading of a mapped symbol, use its spoken form as the
-pronunciation key, such as `"slash": "forward slash"`.
+Use `symbols.replacements` to override a built-in reading or add a new one,
+using the original symbol or sequence as the key. For example, `"→": "to"`
+changes `8 GB → 16 GB` to `8 GB to 16 GB`, and `"!=": "does not equal"`
+adds a new reading. Keys are case-sensitive and contain no whitespace.
+When custom keys overlap, the longest match wins. Presets inherit entries
+and can override individual keys.
+
+A `"/": "forward slash"` entry changes the reading of path and URL
+separators. Numeric division keeps the `divided by` reading. Other custom
+symbol entries are skipped inside URLs with a scheme.
 
 #### `pronunciation`
 

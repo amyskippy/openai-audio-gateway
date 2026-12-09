@@ -18,14 +18,21 @@ type Options struct {
 	Symbols               bool
 	OmitURLScheme         bool
 	SpeakAmbiguousSlashes bool
+	SymbolReplacements    map[string]string
 	Replacements          map[string]string
 	PreserveTags          []string
 }
 
 // Process applies the enabled stages in speech order.
 func Process(input string, options Options) string {
+	if !options.Symbols {
+		options.SymbolReplacements = nil
+	}
 	if options.NormalizeUnicode {
 		input = norm.NFC.String(input)
+		if len(options.SymbolReplacements) != 0 {
+			options.SymbolReplacements = normalizeReplacements(options.SymbolReplacements)
+		}
 	}
 	var tags map[string]struct{}
 	if len(options.PreserveTags) != 0 {
@@ -39,7 +46,9 @@ func Process(input string, options Options) string {
 	}
 	filterEmoji := func(prose string) string {
 		if options.RemoveEmoji {
-			return mapProse(prose, tags, removeEmoji)
+			return mapProse(prose, tags, func(prose string) string {
+				return removeEmoji(prose, options.SymbolReplacements)
+			})
 		}
 		return prose
 	}
@@ -60,12 +69,10 @@ func Process(input string, options Options) string {
 		replacements = normalizeReplacements(replacements)
 	}
 	pronounce := pronunciationReplacer(replacements)
+	symbols := newSymbolRules(options.SymbolReplacements)
 	return mapProse(input, tags, func(prose string) string {
 		if options.Filenames || options.Symbols {
-			prose = speakReferences(prose, options)
-		}
-		if options.Symbols {
-			prose = speakSymbols(prose)
+			prose = speakSymbolsAndReferences(prose, options, symbols)
 		}
 		if pronounce != nil {
 			prose = pronounce(prose)

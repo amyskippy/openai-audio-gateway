@@ -1,6 +1,7 @@
 package textproc
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -25,15 +26,70 @@ var spokenSymbols = map[rune]string{
 	'™': "trademark",
 }
 
-func speakSymbols(input string) string {
+type symbolRules map[byte][]symbolRule
+
+type symbolRule struct {
+	key, reading         string
+	startsWord, endsWord bool
+	containsSlash        bool
+}
+
+func newSymbolRules(replacements map[string]string) symbolRules {
+	if len(replacements) == 0 {
+		return nil
+	}
+	rules := make(symbolRules)
+	for key, reading := range replacements {
+		if key == "" || reading == "" || key == "/" {
+			continue // Slash uses the context determined by slashReading.
+		}
+		first, _ := utf8.DecodeRuneInString(key)
+		last, _ := utf8.DecodeLastRuneInString(key)
+		rules[key[0]] = append(rules[key[0]], symbolRule{
+			key: key, reading: reading, startsWord: wordCharacter(first), endsWord: wordCharacter(last),
+			containsSlash: strings.ContainsRune(key, '/'),
+		})
+	}
+	for _, group := range rules {
+		sort.Slice(group, func(i, j int) bool { return len(group[i].key) > len(group[j].key) })
+	}
+	return rules
+}
+
+func (rules symbolRules) match(input string, offset int, r rune, slash string) (string, int) {
+	if r == '/' && slash != "" {
+		return slash, 1
+	}
+	for _, rule := range rules[input[offset]] {
+		if (slash != "" && rule.containsSlash) || !strings.HasPrefix(input[offset:], rule.key) {
+			continue
+		}
+		previous, _ := utf8.DecodeLastRuneInString(input[:offset])
+		end := offset + len(rule.key)
+		next, _ := utf8.DecodeRuneInString(input[end:])
+		if (rule.startsWord && wordCharacter(previous)) || (rule.endsWord && wordCharacter(next)) {
+			continue
+		}
+		return rule.reading, len(rule.key)
+	}
+	if spoken, ok := spokenSymbols[r]; ok {
+		return spoken, utf8.RuneLen(r)
+	}
+	return "", 0
+}
+
+func speakSymbols(input string, rules symbolRules, slash string) string {
 	var output strings.Builder
 	start := 0
 	for i, r := range input {
-		spoken, ok := spokenSymbols[r]
-		if !ok || i < start {
+		if i < start {
 			continue
 		}
-		end := i + utf8.RuneLen(r)
+		spoken, size := rules.match(input, i, r, slash)
+		if size == 0 {
+			continue
+		}
+		end := i + size
 		switch selector, size := utf8.DecodeRuneInString(input[end:]); selector {
 		case '\uFE0F':
 			continue // Leave explicit emoji presentation to the emoji stage.

@@ -313,7 +313,10 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			Markdown:  config.Markdown{Enabled: &enabled},
 			Emoji:     config.Emoji{Mode: "remove"},
 			Filenames: config.TextStage{Enabled: &enabled},
-			Symbols:   config.Symbols{Enabled: &enabled, OmitURLScheme: &enabled},
+			Symbols: config.Symbols{
+				Enabled: &enabled, OmitURLScheme: &enabled,
+				Replacements: map[string]string{"→": "to", "!=": "does not equal"},
+			},
 			Pronunciation: config.Pronunciation{
 				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
 			},
@@ -324,7 +327,7 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 				Markdown: config.Markdown{MarkdownPolicies: textproc.MarkdownPolicies{Headings: "omit", Tables: "narrate"}},
 			}},
 			config.Preset{ID: "slash-words", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
-				Symbols: config.Symbols{SpeakAmbiguousSlashes: &enabled},
+				Symbols: config.Symbols{SpeakAmbiguousSlashes: &enabled, Replacements: map[string]string{"→": "right arrow"}},
 			}},
 		)
 	})
@@ -340,6 +343,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,
 			http.StatusOK, []string{"Café 2 times 3."}},
 		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},
+		{"custom symbol", `{"input":"A→B"}`, http.StatusOK, []string{"A to B"}},
+		{"preset symbol override", `{"model":"slash-words","input":"A→B"}`, http.StatusOK, []string{"A right arrow B"}},
+		{"preset inherited symbol", `{"model":"slash-words","input":"A!=B"}`, http.StatusOK, []string{"A does not equal B"}},
 		{"spoken path", "{\"input\":\"`/etc/hosts`\"}", http.StatusOK, []string{"slash etc slash hosts"}},
 		{"default ambiguous slash", `{"input":"example/docs"}`, http.StatusOK, []string{"example/docs"}},
 		{"preset ambiguous slash", `{"model":"slash-words","input":"example/docs"}`, http.StatusOK, []string{"example slash docs"}},

@@ -17,8 +17,12 @@ const openingTokenPunctuation = "([{\"'“‘<"
 
 // Classify slashes on the original token, before filename rewriting separates
 // its extension from its basename.
-func speakReferences(input string, options Options) string {
-	if !(options.Filenames && strings.ContainsRune(input, '.') || options.Symbols && strings.ContainsRune(input, '/')) {
+func speakSymbolsAndReferences(input string, options Options, rules symbolRules) string {
+	if !(options.Filenames && strings.ContainsRune(input, '.') ||
+		options.Symbols && (len(rules) != 0 || strings.ContainsRune(input, '/'))) {
+		if options.Symbols {
+			return speakSymbols(input, nil, "")
+		}
 		return input
 	}
 	var output strings.Builder
@@ -39,7 +43,18 @@ func speakReferences(input string, options Options) string {
 			if options.OmitURLScheme {
 				spoken = stripURLScheme(spoken)
 			}
-			spoken = replaceSlashes(spoken, word)
+			if word == "slash" {
+				if custom := options.SymbolReplacements["/"]; custom != "" {
+					word = custom
+				}
+			}
+		}
+		if options.Symbols {
+			tokenRules := rules
+			if strings.Contains(token, "://") {
+				tokenRules = nil // Keep the contents of explicit URLs intact.
+			}
+			spoken = speakSymbols(spoken, tokenRules, word)
 		}
 		if spoken != token {
 			output.WriteString(input[written:from])
@@ -119,18 +134,4 @@ func isSlashPath(token string, speakAmbiguous bool) bool {
 func trimTokenPunctuation(token string) string {
 	token = strings.TrimLeft(token, openingTokenPunctuation)
 	return strings.TrimRight(token, ")]}\"'”’>.,;:!?")
-}
-
-func replaceSlashes(input, spoken string) string {
-	var output strings.Builder
-	start := 0
-	for i, r := range input {
-		if r == '/' {
-			output.WriteString(input[start:i])
-			start = i + 1
-			writeSpokenSymbol(&output, spoken, input[start:])
-		}
-	}
-	output.WriteString(input[start:])
-	return output.String()
 }
