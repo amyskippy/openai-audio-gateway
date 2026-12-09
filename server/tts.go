@@ -14,6 +14,7 @@ import (
 
 	"github.com/crawlingweapon/openai-audio-gateway/config"
 	"github.com/crawlingweapon/openai-audio-gateway/logging"
+	"github.com/crawlingweapon/openai-audio-gateway/textproc"
 	"github.com/crawlingweapon/openai-audio-gateway/transcode"
 )
 
@@ -83,7 +84,7 @@ func (e *upstreamHTTPError) relay(w http.ResponseWriter) {
 // handleSpeech implements POST /v1/audio/speech.
 //
 // Pipeline: parse body → resolve preset (or alias/passthrough) → normalize
-// speed/language per config → split long input on sentence boundaries and
+// speed/language per config → preprocess text → split on sentence boundaries and
 // synthesize sequentially → concatenate WAVs → transcode to the requested
 // response format if the upstream cannot produce it → stream back.
 func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +150,15 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 			"This gateway does not accept speed != 1.0.")
 		return
 	} // "atempo" falls through unmodified (future: ffmpeg rescale)
+
+	if options, enabled := cfg.TTS.TextProcessingFor(preset); enabled {
+		req.Input = textproc.Process(req.Input, options)
+		if strings.TrimSpace(req.Input) == "" {
+			writeError(w, http.StatusBadRequest, "empty_processed_input",
+				"`input` is empty after text preprocessing.")
+			return
+		}
+	}
 
 	// --- chunking for OpenAI's 4096-char input cap
 	chunks := []string{req.Input}

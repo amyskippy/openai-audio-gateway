@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -285,6 +286,68 @@ func TestE2ETTSPresetRewritesBody(t *testing.T) {
 	}
 	if resp.Header.Get("Content-Type") != "audio/wav" {
 		t.Errorf("passthrough content-type = %q", resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
+	inputs := make(chan string, 16)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req speechRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode upstream request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		inputs <- req.Input
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Write(mockWAV())
+	}))
+	t.Cleanup(upstream.Close)
+	gateway, _ := testServer(t, upstream.URL, upstream.URL, func(cfg *config.Config) {
+		enabled, disabled := true, false
+		cfg.TTS.MaxInputChars = 21
+		cfg.TTS.TextProcessing = config.TextProcessing{
+			Enabled:   &enabled,
+			Markdown:  config.TextStage{Enabled: &enabled},
+			Filenames: config.TextStage{Enabled: &enabled},
+			Pronunciation: config.Pronunciation{
+				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
+			},
+		}
+		cfg.TTS.Presets = append(cfg.TTS.Presets, config.Preset{
+			ID: "raw", Model: "qwen3-tts", TextProcessing: config.TextProcessing{Enabled: &disabled},
+		})
+	})
+	for _, tc := range []struct {
+		name   string
+		body   string
+		status int
+		chunks []string
+	}{
+		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
+			http.StatusOK, []string{"C plus plus.", "See the docs."}},
+		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},
+		{"empty", "{\"input\":\"```bash\\nskip\\n```\"}", http.StatusBadRequest, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := doJSON(t, gateway.URL+"/v1/audio/speech", tc.body)
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode != tc.status {
+				t.Fatalf("status %d, body %q, err %v", resp.StatusCode, body, err)
+			}
+			if tc.status == http.StatusBadRequest && !bytes.Contains(body, []byte("empty_processed_input")) {
+				t.Fatalf("unexpected error body: %s", body)
+			}
+			var got []string
+			for len(inputs) > 0 {
+				got = append(got, <-inputs)
+			}
+			if !slices.Equal(got, tc.chunks) {
+				t.Errorf("upstream inputs %q, want %q", got, tc.chunks)
+			}
+		})
 	}
 }
 

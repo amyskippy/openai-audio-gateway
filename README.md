@@ -77,8 +77,8 @@ Clients pick a **model id**. What happens next:
    `language`, and re-feeds `instructions` on every request. A preset with
    `allow_body_override: true` lets a client-supplied `voice`/`instructions`
    win when present.
-2. **Matches an alias** → rewritten, everything else passes through.
-3. **Matches nothing** → forwarded untouched, so built-in upstream ids
+2. **Matches an alias** → the model id is rewritten.
+3. **Matches nothing** → the model id is forwarded as supplied, so built-in ids
    (`qwen3-tts`, `qwen3-asr-1.7b`, …) work with zero configuration.
 
 `GET /v1/models` merges presets, aliases, and every upstream's own list, so
@@ -92,6 +92,89 @@ a voice; here it's a YAML block you edit while the gateway runs. Cloned/fixed
 voices ignore `instructions` — the field is harmless there, and presets carry
 both `voice` and `instructions` so switching upstream flavor never touches the
 gateway.
+
+### Speech text preprocessing
+
+Enable preprocessing in `tts.text_processing` or enable it for a specific
+preset. It runs on `input` after preset selection and before chunking, for
+both buffered audio and streaming MP3.
+
+```yaml
+tts:
+  text_processing:
+    enabled: true
+    markdown:
+      enabled: true
+    filenames:
+      enabled: true
+    pronunciation:
+      enabled: true
+      replacements:
+        "C++": "C plus plus"
+        "VRAM": "V RAM"
+        "audio dot cpp": "audio C P P"
+        "yaml": "yammel"
+        "v1.2.3": "version one point two point three"
+    preserve_tags: ["[laugh]", "[sigh]", "[breath]"]
+  presets:
+    - id: raw
+      model: qwen3-tts
+      text_processing:
+        enabled: false
+```
+
+#### `enabled`
+
+Set `enabled: true` to turn on text preprocessing. It defaults to false.
+Enable each stage you want to run. If the enabled stages remove all input
+text, the gateway returns HTTP 400 with `empty_processed_input`.
+
+#### `markdown`
+
+Markdown processing uses [Goldmark](https://github.com/yuin/goldmark). It speaks
+link labels, image descriptions, blockquotes, and inline code. It removes
+emphasis formatting, adds sentence stops to headings
+and list items, and uses paragraph breaks for pauses. It skips code blocks,
+tables, HTML blocks, and struck-out text.
+
+#### `filenames`
+
+Set `filenames.enabled: true` to speak the dots in filenames.
+`file.data.name` becomes `file dot data dot name`, and `example.config.txt`
+becomes `example dot config dot txt`.
+
+Filename recognition is based on text shape. Names must contain a letter.
+Bare hostnames follow the filename rule, so `example.org` becomes
+`example dot org`. The filename stage preserves decimals, IP addresses,
+version strings like `v1.2.3`, URLs with a scheme, and email addresses.
+
+#### `pronunciation`
+
+Set `pronunciation.enabled: true` to apply the dictionary in
+`pronunciation.replacements` after Markdown and filename processing.
+Rules match case-sensitive literal terms at word boundaries, prefer the longest
+match at each position, and apply once.
+
+With filename processing and the `yaml: yammel` rule enabled, `file.yaml`
+becomes `file dot yammel`. For a whole-filename rule, use its spoken form as the
+key, as in the `audio dot cpp` example above.
+
+With no matching pronunciation rule, the gateway sends `v1.2.3` as supplied
+and the TTS engine decides how to say it. The `v1.2.3` rule above sends the
+explicit wording `version one point two point three`.
+
+#### `preserve_tags`
+
+List bracketed cues such as `[laugh]`, `[sigh]`, and `[breath]` to keep them
+literal in spoken content. Markdown rendering recognizes them as cues, and
+filename and pronunciation processing leave them intact.
+
+#### Preset overrides
+
+Presets inherit omitted settings. A preset's `enabled: false` bypasses
+preprocessing, as shown in the `raw` preset above. A preset-provided
+replacement dictionary or tag list replaces the corresponding global setting.
+Use `{}` to clear an inherited dictionary or `[]` to clear an inherited tag list.
 
 ### Streaming MP3 playback
 

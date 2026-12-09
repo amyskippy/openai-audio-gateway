@@ -75,6 +75,41 @@ func TestLoadTTSStreaming(t *testing.T) {
 	}
 }
 
+func TestTTSTextProcessingPresetOverrides(t *testing.T) {
+	content := minimal + `      text_processing:
+        markdown: {enabled: false}
+        filenames: {enabled: false}
+        pronunciation: {replacements: {}}
+        preserve_tags: []
+    - id: raw
+      model: qwen3-tts
+      text_processing: {enabled: false}
+  text_processing:
+    enabled: true
+    markdown: {enabled: true}
+    filenames: {enabled: true}
+    pronunciation:
+      enabled: true
+      replacements: {TTS: T T S}
+    preserve_tags: ['[laugh]']
+`
+	cfg, err := Load(write(t, content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, enabled := cfg.TTS.TextProcessingFor(Preset{})
+	if !enabled || !options.Markdown || !options.Filenames || options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
+		t.Fatalf("global settings: enabled=%v, options=%+v", enabled, options)
+	}
+	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[0])
+	if enabled || options.Markdown || options.Filenames || len(options.Replacements) != 0 || len(options.PreserveTags) != 0 {
+		t.Fatalf("override settings: enabled=%v, options=%+v", enabled, options)
+	}
+	if _, enabled := cfg.TTS.TextProcessingFor(cfg.TTS.Presets[1]); enabled {
+		t.Fatal("raw preset enables processing")
+	}
+}
+
 func TestUnknownKeyRejected(t *testing.T) {
 	bad := strings.Replace(minimal, "listen:", "listne:\n  port: 8086\nlisten_was:", 1)
 	// typo'd top-level key must fail loudly
@@ -86,14 +121,16 @@ func TestUnknownKeyRejected(t *testing.T) {
 
 func TestValidationErrors(t *testing.T) {
 	cases := map[string]string{
-		"no upstreams":  "version: 1\nstt: {upstreams: [x], default_model: m}\ntts: {upstreams: [x], default_model: m}\n",
-		"bad url":       strings.Replace(minimal, "http://127.0.0.1:8084/v1", "ftp://nope", 1),
-		"unknown ref":   strings.Replace(minimal, "upstreams: [asr]", "upstreams: [ghost]", 1),
-		"bad transcode": strings.Replace(minimal, "  default_model: default/asr", "  default_model: default/asr\n  transcode: sometimes", 1),
-		"dup preset":    minimal + "      - id: voice/warm\n        model: x\n",
-		"bad version":   strings.Replace(minimal, "version: 1", "version: 99", 1),
-		"bad PCM rate":  minimal + "  streaming: {channels: 1}\n",
-		"bad channels":  minimal + "  streaming: {sample_rate: 24000, channels: 3}\n",
+		"no upstreams":             "version: 1\nstt: {upstreams: [x], default_model: m}\ntts: {upstreams: [x], default_model: m}\n",
+		"bad url":                  strings.Replace(minimal, "http://127.0.0.1:8084/v1", "ftp://nope", 1),
+		"unknown ref":              strings.Replace(minimal, "upstreams: [asr]", "upstreams: [ghost]", 1),
+		"bad transcode":            strings.Replace(minimal, "  default_model: default/asr", "  default_model: default/asr\n  transcode: sometimes", 1),
+		"dup preset":               minimal + "      - id: voice/warm\n        model: x\n",
+		"bad version":              strings.Replace(minimal, "version: 1", "version: 99", 1),
+		"bad PCM rate":             minimal + "  streaming: {channels: 1}\n",
+		"bad channels":             minimal + "  streaming: {sample_rate: 24000, channels: 3}\n",
+		"empty pronunciation term": minimal + "  text_processing: {pronunciation: {replacements: {'': ignored}}}\n",
+		"bad preset tag":           minimal + "      text_processing: {preserve_tags: [sigh]}\n",
 	}
 	for name, content := range cases {
 		if _, err := Load(write(t, content)); err == nil {

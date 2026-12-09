@@ -23,6 +23,7 @@ func TestTTSStreamsMP3BeforeUpstreamFinishes(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model          string `json:"model"`
+			Input          string `json:"input"`
 			Voice          string `json:"voice"`
 			ResponseFormat string `json:"response_format"`
 			StreamFormat   string `json:"stream_format"`
@@ -32,7 +33,7 @@ func TestTTSStreamsMP3BeforeUpstreamFinishes(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if body.Model != "qwen3-tts" || body.Voice != "voicea" || body.ResponseFormat != "pcm" || body.StreamFormat != "audio" {
+		if body.Model != "qwen3-tts" || body.Input != "read this" || body.Voice != "voicea" || body.ResponseFormat != "pcm" || body.StreamFormat != "audio" {
 			t.Errorf("unexpected upstream request: %+v", body)
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -50,11 +51,16 @@ func TestTTSStreamsMP3BeforeUpstreamFinishes(t *testing.T) {
 	gateway, _ := testServer(t, upstream.URL, upstream.URL, func(cfg *config.Config) {
 		cfg.TTS.Streaming = &config.TTSStreaming{SampleRate: 24000, Channels: 1}
 		cfg.TTS.ResponseFormatIfUnspecified = "mp3"
+		enabled := true
+		cfg.TTS.TextProcessing = config.TextProcessing{
+			Enabled:  &enabled,
+			Markdown: config.TextStage{Enabled: &enabled},
+		}
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gateway.URL+"/v1/audio/speech",
-		strings.NewReader(`{"model":"voice/female-warm","input":"read this"}`))
+		strings.NewReader(`{"model":"voice/female-warm","input":"**read this**"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

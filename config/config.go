@@ -106,6 +106,7 @@ type TTS struct {
 	VoiceAliases                map[string]string `yaml:"voice_aliases"`
 	Presets                     []Preset          `yaml:"presets"`
 	Streaming                   *TTSStreaming     `yaml:"streaming"`
+	TextProcessing              TextProcessing    `yaml:"text_processing"`
 }
 
 // TTSStreaming describes the raw PCM returned by streaming TTS upstreams.
@@ -116,12 +117,13 @@ type TTSStreaming struct {
 
 // Preset is a named TTS model clients can select. The full id is user-defined.
 type Preset struct {
-	ID                string `yaml:"id"`
-	Model             string `yaml:"model"`
-	Voice             string `yaml:"voice"`
-	Language          string `yaml:"language"`
-	Instructions      string `yaml:"instructions"`
-	AllowBodyOverride bool   `yaml:"allow_body_override"`
+	ID                string         `yaml:"id"`
+	Model             string         `yaml:"model"`
+	Voice             string         `yaml:"voice"`
+	Language          string         `yaml:"language"`
+	Instructions      string         `yaml:"instructions"`
+	AllowBodyOverride bool           `yaml:"allow_body_override"`
+	TextProcessing    TextProcessing `yaml:"text_processing"`
 }
 
 // atomic holder so request handlers can swap configs without locks.

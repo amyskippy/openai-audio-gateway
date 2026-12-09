@@ -88,6 +88,21 @@ tts:
   # Split requests longer than this on sentence boundaries and synthesize
   # sequentially (OpenAI caps input at 4096 chars). 0 disables chunking.
   max_input_chars: 4096
+  # Optional. Runs after preset selection and before chunking.
+  # text_processing:
+  #   enabled: true
+  #   markdown:
+  #     enabled: true
+  #   # Optional. Speak filename dots before pronunciation.
+  #   # filenames:
+  #   #   enabled: true
+  #   pronunciation:
+  #     enabled: true
+  #     replacements:
+  #       "C++": "C plus plus"
+  #       "VRAM": "V RAM"
+  #       "audio.cpp": "audio C P P"
+  #   preserve_tags: ["[laugh]", "[sigh]", "[breath]"]
   # strip   -> drop speed != 1.0 (upstreams like gufo reject it); v1 behavior
   # atempo  -> genuinely rescale with ffmpeg (future)
   speed_handling: strip
@@ -128,6 +143,9 @@ tts:
       voice: voiceb
       language: english
       allow_body_override: false
+      # Presets inherit omitted settings and can disable processing.
+      # text_processing:
+      #   enabled: false
       instructions: |
         a light, cheerful young female voice with a friendly, upbeat
         energy and bright, expressive articulation.

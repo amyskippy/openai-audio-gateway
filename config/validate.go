@@ -194,6 +194,9 @@ func (c *Config) validateTTS() error {
 			return fmt.Errorf("tts.transcode_timeout_seconds must be positive for streaming")
 		}
 	}
+	if err := t.TextProcessing.validate("tts.text_processing"); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for i, p := range t.Presets {
 		if p.ID == "" {
@@ -205,6 +208,9 @@ func (c *Config) validateTTS() error {
 		seen[p.ID] = true
 		if p.Model == "" {
 			return fmt.Errorf("tts.presets[%q]: model required", p.ID)
+		}
+		if err := p.TextProcessing.validate(fmt.Sprintf("tts.presets[%q].text_processing", p.ID)); err != nil {
+			return err
 		}
 	}
 	return nil
