@@ -37,7 +37,7 @@ func speakSymbolsAndReferences(input string, options Options, rules symbolRules)
 			word = slashReading(token, previous, input[scanned:from], input[to:], options.SpeakAmbiguousSlashes)
 		}
 		if options.Filenames {
-			spoken = speakFilenameDots(spoken)
+			spoken = speakFilenameSeparators(spoken, options.SpeakFilenameHyphens)
 		}
 		if word != "" {
 			if options.OmitURLScheme {

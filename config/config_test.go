@@ -92,6 +92,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
       text_processing:
         markdown: {headings: omit, tables: narrate}
         emoji: {mode: preserve}
+        filenames: {speak_hyphens: false}
         pronunciation: {case_sensitive: true}
         symbols:
           omit_url_scheme: false
@@ -102,7 +103,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
     unicode: {enabled: true, form: NFC}
     markdown: {enabled: true, headings: preserve, links: url}
     emoji: {mode: remove}
-    filenames: {enabled: true}
+    filenames: {enabled: true, speak_hyphens: true}
     symbols:
       enabled: true
       omit_url_scheme: true
@@ -119,7 +120,8 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	options, enabled := cfg.TTS.TextProcessingFor(Preset{})
-	if !enabled || !options.Markdown || !options.Filenames || !options.NormalizeUnicode || !options.RemoveEmoji ||
+	if !enabled || !options.Markdown || !options.Filenames || !options.SpeakFilenameHyphens ||
+		!options.NormalizeUnicode || !options.RemoveEmoji ||
 		!options.Symbols || !options.OmitURLScheme || !options.SpeakAmbiguousSlashes ||
 		options.SymbolReplacements["→"] != "to" ||
 		!options.IgnorePronunciationCase || options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
@@ -135,6 +137,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	}
 	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[2])
 	if !enabled || !options.Markdown || !options.NormalizeUnicode || options.RemoveEmoji || !options.Symbols ||
+		!options.Filenames || options.SpeakFilenameHyphens ||
 		options.OmitURLScheme || options.SpeakAmbiguousSlashes || options.MarkdownPolicies.Headings != "omit" ||
 		options.SymbolReplacements["→"] != "leads to" || options.SymbolReplacements["!="] != "does not equal" ||
 		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" ||

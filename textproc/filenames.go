@@ -7,11 +7,12 @@ import (
 )
 
 var (
-	filenameToken  = regexp.MustCompile(`[\p{L}\p{M}\p{N}_.-]+`)
-	numericVersion = regexp.MustCompile(`^[vV][0-9]+(?:\.[0-9]+)+$`)
+	filenameToken          = regexp.MustCompile(`[\p{L}\p{M}\p{N}_.-]+`)
+	numericVersion         = regexp.MustCompile(`^[vV][0-9]+(?:\.[0-9]+)+$`)
+	filenameSeparatorWords = strings.NewReplacer(".", " dot ", "-", " dash ")
 )
 
-func speakFilenameDots(token string) string {
+func speakFilenameSeparators(token string, speakHyphens bool) string {
 	// Leave URLs with an explicit scheme and email addresses intact.
 	if strings.Contains(token, "://") || strings.ContainsRune(token, '@') || !strings.ContainsRune(token, '.') {
 		return token
@@ -23,7 +24,10 @@ func speakFilenameDots(token string) string {
 			strings.IndexFunc(name, unicode.IsLetter) < 0 || numericVersion.MatchString(name) {
 			return part
 		}
-		spoken := strings.TrimPrefix(strings.ReplaceAll(name, ".", " dot "), " ")
-		return spoken + part[len(name):]
+		suffix := part[len(name):]
+		if speakHyphens && strings.ContainsRune(name, '-') {
+			return strings.Join(strings.Fields(filenameSeparatorWords.Replace(name)), " ") + suffix
+		}
+		return strings.TrimPrefix(strings.ReplaceAll(name, ".", " dot "), " ") + suffix
 	})
 }

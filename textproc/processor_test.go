@@ -144,6 +144,23 @@ func TestFilenameDotsKeepNumbersAndNetworkAddresses(t *testing.T) {
 	}
 }
 
+func TestFilenameHyphensBeforePronunciation(t *testing.T) {
+	input := "Open `aml-results.csv`, `/tmp/aml--archive.csv`, and .aml-results.csv. " +
+		"Keep well-known, 1.5, v1.2.3, and https://example.org/aml-results.csv."
+	want := "Open A M L dash results dot C S V, slash tmp slash A M L dash dash archive dot C S V, and dot A M L dash results dot C S V. " +
+		"Keep well-known, 1.5, v1.2.3, and https: slash slash example.org slash A M L-results.C S V."
+	options := Options{
+		Markdown: true, Symbols: true, Filenames: true, SpeakFilenameHyphens: true,
+		Replacements: map[string]string{"aml": "A M L", "csv": "C S V"},
+	}
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := Process("aml-results.csv", Options{Filenames: true}); got != "aml-results dot csv" {
+		t.Fatalf("default filename processing got %q", got)
+	}
+}
+
 func TestUnicodeNormalizationForMarkdownPronunciationAndTags(t *testing.T) {
 	input := "**Cafe\u0301** ve&#x301;lo [cue\u0301] 🚀 Ａ ①"
 	options := Options{

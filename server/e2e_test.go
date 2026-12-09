@@ -312,7 +312,7 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			Unicode:   config.Unicode{Enabled: &enabled},
 			Markdown:  config.Markdown{Enabled: &enabled},
 			Emoji:     config.Emoji{Mode: "remove"},
-			Filenames: config.TextStage{Enabled: &enabled},
+			Filenames: config.Filenames{Enabled: &enabled},
 			Symbols: config.Symbols{
 				Enabled: &enabled, OmitURLScheme: &enabled,
 				Replacements: map[string]string{"→": "to", "!=": "does not equal"},
@@ -332,6 +332,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			config.Preset{ID: "folded-pronunciation", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
 				Pronunciation: config.Pronunciation{CaseSensitive: &disabled},
 			}},
+			config.Preset{ID: "filename-dashes", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Filenames: config.Filenames{SpeakHyphens: &enabled},
+			}},
 		)
 	})
 	for _, tc := range []struct {
@@ -343,6 +346,8 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
 			http.StatusOK, []string{"C plus plus.", "See the docs."}},
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"default filename hyphen", `{"input":"a-b.csv"}`, http.StatusOK, []string{"a-b dot csv"}},
+		{"preset filename hyphen", `{"model":"filename-dashes","input":"a-b.csv"}`, http.StatusOK, []string{"a dash b dot csv"}},
 		{"case-sensitive pronunciation", `{"input":"file.YAML"}`, http.StatusOK, []string{"file dot YAML"}},
 		{"preset case-insensitive pronunciation", `{"model":"folded-pronunciation","input":"file.YAML"}`, http.StatusOK, []string{"file dot yammel"}},
 		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,

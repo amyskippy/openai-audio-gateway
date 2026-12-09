@@ -17,14 +17,15 @@ type TextProcessing struct {
 	Unicode       Unicode       `yaml:"unicode"`
 	Markdown      Markdown      `yaml:"markdown"`
 	Emoji         Emoji         `yaml:"emoji"`
-	Filenames     TextStage     `yaml:"filenames"`
+	Filenames     Filenames     `yaml:"filenames"`
 	Symbols       Symbols       `yaml:"symbols"`
 	Pronunciation Pronunciation `yaml:"pronunciation"`
 	PreserveTags  []string      `yaml:"preserve_tags"`
 }
 
-type TextStage struct {
-	Enabled *bool `yaml:"enabled"`
+type Filenames struct {
+	Enabled      *bool `yaml:"enabled"`
+	SpeakHyphens *bool `yaml:"speak_hyphens"`
 }
 
 type Symbols struct {
@@ -64,6 +65,7 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 		MarkdownPolicies:      mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
 		RemoveEmoji:           cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
 		Filenames:             textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
+		SpeakFilenameHyphens:  textStageEnabled(base.Filenames.SpeakHyphens, override.Filenames.SpeakHyphens),
 		Symbols:               textStageEnabled(base.Symbols.Enabled, override.Symbols.Enabled),
 		OmitURLScheme:         textStageEnabled(base.Symbols.OmitURLScheme, override.Symbols.OmitURLScheme),
 		SpeakAmbiguousSlashes: textStageEnabled(base.Symbols.SpeakAmbiguousSlashes, override.Symbols.SpeakAmbiguousSlashes),

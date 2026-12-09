@@ -123,6 +123,7 @@ tts:
       mode: remove
     filenames:
       enabled: true
+      speak_hyphens: false
     symbols:
       enabled: true
       omit_url_scheme: false
@@ -197,6 +198,12 @@ enabled, and leaves shortcode text such as `:rocket:` alone.
 Set `filenames.enabled: true` to speak the dots in filenames.
 `file.data.name` becomes `file dot data dot name`, and `example.config.txt`
 becomes `example dot config dot txt`.
+
+Set `filenames.speak_hyphens: true` to read hyphens as `dash` in recognized
+dotted filenames. For example, `aml-results.csv` becomes
+`aml dash results dot csv`. Pronunciation entries such as `"aml": "A M L"`
+and `"csv": "C S V"` can then spell out the acronyms. The setting defaults to
+false and can be overridden per preset.
 
 Filename recognition is based on text shape. Names must contain a letter.
 Bare hostnames follow the filename rule, so `example.org` becomes

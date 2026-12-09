@@ -15,6 +15,7 @@ type Options struct {
 	MarkdownPolicies        MarkdownPolicies
 	RemoveEmoji             bool
 	Filenames               bool
+	SpeakFilenameHyphens    bool
 	Symbols                 bool
 	OmitURLScheme           bool
 	SpeakAmbiguousSlashes   bool
