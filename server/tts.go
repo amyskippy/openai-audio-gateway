@@ -47,8 +47,7 @@ func (s *Server) poolFor(kind string, n int) *transcode.Pool {
 
 // ------------------------------------------------------------------ speech
 
-// speechRequest is the OpenAI /v1/audio/speech body (superset kept loose —
-// unknown fields are passed through to the upstream).
+// speechRequest contains the fields the gateway forwards to TTS upstreams.
 type speechRequest struct {
 	Model          string  `json:"model"`
 	Input          string  `json:"input"`
@@ -69,6 +68,16 @@ type upstreamHTTPError struct {
 
 func (e *upstreamHTTPError) Error() string {
 	return fmt.Sprintf("upstream status %d", e.Status)
+}
+
+func (e *upstreamHTTPError) relay(w http.ResponseWriter) {
+	contentType := e.ContentType
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.WriteHeader(e.Status)
+	w.Write(e.Body)
 }
 
 // handleSpeech implements POST /v1/audio/speech.
@@ -149,6 +158,15 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 		chunked = len(chunks) > 1
 	}
 
+	target := cfg.TTS.ResponseFormatIfUnspecified
+	if req.ResponseFormat != "" {
+		target = req.ResponseFormat
+	}
+	if target == "mp3" && cfg.TTS.Streaming != nil {
+		req.Model = upstreamModel
+		s.streamMP3(w, r, cfg, req, chunks)
+		return
+	}
 	// --- synthesize sequentially, concatenate PCM
 	var pcm []byte
 	upstreamName := ""
@@ -156,7 +174,7 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 		partReq := req
 		partReq.Model = upstreamModel // preset/alias resolution lands here
 		partReq.Input = text
-		res, wav, err := s.synthesize(r, cfg, upstreamModel, partReq, route)
+		res, wav, err := s.synthesize(r, cfg, partReq, route)
 		if err != nil {
 			var upErr *upstreamHTTPError
 			if errors.As(err, &upErr) {
@@ -165,12 +183,7 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 					logging.F("req_id", r.Header.Get("X-Request-Id")),
 					logging.F("upstream", res.name), logging.F("status", upErr.Status),
 					logging.F("chunk", i))
-				w.Header().Set("Content-Type", upErr.ContentType)
-				if w.Header().Get("Content-Type") == "" {
-					w.Header().Set("Content-Type", "application/json")
-				}
-				w.WriteHeader(upErr.Status)
-				w.Write(upErr.Body)
+				upErr.relay(w)
 				return
 			}
 			s.log.Error("tts upstream failure",
@@ -187,11 +200,6 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 
 	// --- response format: transcode only when the client asked for something
 	// upstream can't produce; wav/pcm from gufo passes straight through.
-	clientFormat := req.ResponseFormat
-	target := cfg.TTS.ResponseFormatIfUnspecified
-	if clientFormat != "" {
-		target = clientFormat
-	}
 	wavBytes := buildWAV(pcm, 24000, 1)
 
 	contentType := "audio/wav"
@@ -255,29 +263,14 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 // synthesize one chunk against the failover chain; returns WAV bytes.
 // On a non-200 upstream response it returns *upstreamHTTPError so the caller
 // relays the real error instead of wrapping it as audio.
-func (s *Server) synthesize(r *http.Request, cfg *config.Config, model string,
+func (s *Server) synthesize(r *http.Request, cfg *config.Config,
 	part speechRequest, route string) (*upstreamResult, []byte, error) {
 
 	// Upstream always gets an explicit wav request: gufo rejects other
 	// values (and empty strings), wav is universally valid, and any client
 	// format we can't pass through is transcoded locally anyway.
 	part.ResponseFormat = "wav"
-
-	payload, err := json.Marshal(part)
-	if err != nil {
-		return nil, nil, err
-	}
-	res, err := s.doUpstream(r.Context(), cfg, cfg.TTS.Upstreams, route,
-		func(u config.Upstream) (*http.Request, error) {
-			req, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
-				fmt.Sprintf("%s/audio/speech", u.URL), bytes.NewReader(payload))
-			if err != nil {
-				return nil, err
-			}
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("X-Request-Id", r.Header.Get("X-Request-Id"))
-			return req, nil
-		})
+	res, err := s.requestSpeech(r.Context(), r.Header.Get("X-Request-Id"), cfg, part, route, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -290,6 +283,27 @@ func (s *Server) synthesize(r *http.Request, cfg *config.Config, model string,
 		return res, nil, &upstreamHTTPError{Status: res.status, Body: body, ContentType: ct}
 	}
 	return res, body, nil
+}
+
+func (s *Server) requestSpeech(ctx context.Context, id string, cfg *config.Config, part speechRequest, route, streamFormat string) (*upstreamResult, error) {
+	payload, err := json.Marshal(struct {
+		speechRequest
+		StreamFormat string `json:"stream_format,omitempty"`
+	}{part, streamFormat})
+	if err != nil {
+		return nil, err
+	}
+	return s.doUpstream(ctx, cfg, cfg.TTS.Upstreams, route,
+		func(u config.Upstream) (*http.Request, error) {
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+				fmt.Sprintf("%s/audio/speech", u.URL), bytes.NewReader(payload))
+			if err != nil {
+				return nil, err
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Request-Id", id)
+			return req, nil
+		})
 }
 
 // ------------------------------------------------------------------ helpers

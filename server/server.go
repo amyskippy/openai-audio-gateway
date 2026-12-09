@@ -142,6 +142,8 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // ------------------------------------------------------------------ auth
 
 // authenticate returns (key label, ok). ok=true with label "anon" means auth

@@ -54,11 +54,24 @@ func TestLoadMinimal(t *testing.T) {
 	if cfg.TTS.ResponseFormatIfUnspecified != "passthrough" {
 		t.Errorf("response format default = %q", cfg.TTS.ResponseFormatIfUnspecified)
 	}
+	if cfg.TTS.Streaming != nil {
+		t.Errorf("streaming must be opt-in, got %+v", cfg.TTS.Streaming)
+	}
 	if cfg.Upstreams[0].TimeoutSeconds != 600 {
 		t.Errorf("timeout default = %d", cfg.Upstreams[0].TimeoutSeconds)
 	}
 	if len(cfg.TTS.Presets) != 1 || cfg.TTS.Presets[0].ID != "voice/warm" {
 		t.Errorf("presets = %+v", cfg.TTS.Presets)
+	}
+}
+
+func TestLoadTTSStreaming(t *testing.T) {
+	cfg, err := Load(write(t, minimal+"  streaming: {sample_rate: 24000, channels: 1}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TTS.Streaming == nil || cfg.TTS.Streaming.SampleRate != 24000 || cfg.TTS.Streaming.Channels != 1 {
+		t.Fatalf("unexpected PCM format: %+v", cfg.TTS.Streaming)
 	}
 }
 
@@ -79,6 +92,8 @@ func TestValidationErrors(t *testing.T) {
 		"bad transcode": strings.Replace(minimal, "  default_model: default/asr", "  default_model: default/asr\n  transcode: sometimes", 1),
 		"dup preset":    minimal + "      - id: voice/warm\n        model: x\n",
 		"bad version":   strings.Replace(minimal, "version: 1", "version: 99", 1),
+		"bad PCM rate":  minimal + "  streaming: {channels: 1}\n",
+		"bad channels":  minimal + "  streaming: {sample_rate: 24000, channels: 3}\n",
 	}
 	for name, content := range cases {
 		if _, err := Load(write(t, content)); err == nil {
