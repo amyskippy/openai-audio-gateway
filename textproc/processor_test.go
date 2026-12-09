@@ -98,8 +98,28 @@ func TestMarkdownVerbalizesInlineCodeWithoutReadingMarkdownMarkers(t *testing.T)
 		t.Fatalf("preserved code block changed: %q", got)
 	}
 	prose := "Read `nemo_text_processing` and `x_y/2`."
-	if got, want := Process(prose, options), "Read nemo underscore text underscore processing and x underscore y slash 2."; got != want {
+	if got, want := Process(prose, options), "Read nemo underscore text underscore processing and x, underscore y, slash 2."; got != want {
 		t.Fatalf("inline code in prose got %q, want %q", got, want)
+	}
+}
+
+func TestVerbalizedInlineCodePausesBetweenSymbols(t *testing.T) {
+	options := Options{Markdown: true, MarkdownPolicies: MarkdownPolicies{InlineCode: "verbalize"}}
+	for _, tc := range []struct{ input, want string }{
+		{"```` ```blocks``` ````", "backtick, backtick, backtick blocks backtick, backtick, backtick"},
+		{"`word_on_test`", "word, underscore on, underscore test"},
+		{"`word_off_test`", "word, underscore off, underscore test"},
+		{"`word_live_test`", "word underscore live underscore test"},
+		{"`word_two words_test`", "word underscore two words underscore test"},
+		{"`word_on_`", "word, underscore on, underscore"},
+		{"`word__on_test`", "word underscore, underscore on, underscore test"},
+		{"`word _ on _ test`", "word, underscore on, underscore test"},
+		{"`word_猫猫猫_test`", "word, underscore 猫猫猫, underscore test"},
+		{"word_on_test", "word_on_test"},
+	} {
+		if got := Process(tc.input, options); got != tc.want {
+			t.Errorf("input %q: got %q, want %q", tc.input, got, tc.want)
+		}
 	}
 }
 

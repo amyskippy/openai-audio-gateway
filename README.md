@@ -201,6 +201,12 @@ code. For example, `` `- item` `` becomes `dash item`, `` `1.` `` becomes
 underscore processing`. Markdown list and table markers outside backticks
 follow their own policies. Fenced and indented code blocks follow `code_blocks`.
 
+Verbalized inline code uses commas between consecutive symbols. When a single
+word shorter than four characters separates two symbols, a comma goes before
+each symbol. For example,
+`word_on_test` becomes `word, underscore on, underscore test`, while
+`word_live_test` becomes `word underscore live underscore test`.
+
 #### `emoji`
 
 Use `mode: remove` to remove recognized Unicode emoji, including flags,

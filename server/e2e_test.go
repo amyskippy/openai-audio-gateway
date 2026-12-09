@@ -355,6 +355,7 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"markdown default paragraph", `{"input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level"}},
 		{"preset markdown full stop", `{"model":"full-stops","input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level."}},
 		{"preset inline code", "{\"model\":\"inline-code\",\"input\":\"`| table |`\"}", http.StatusOK, []string{"pipe table pipe"}},
+		{"preset inline code pauses", "{\"model\":\"inline-code\",\"input\":\"`---`\"}", http.StatusOK, []string{"dash, dash, dash"}},
 		{"default filename hyphen", `{"input":"a-b.csv"}`, http.StatusOK, []string{"a-b dot csv"}},
 		{"preset filename hyphen", `{"model":"filename-dashes","input":"a-b.csv"}`, http.StatusOK, []string{"a dash b dot csv"}},
 		{"case-sensitive pronunciation", `{"input":"file.YAML"}`, http.StatusOK, []string{"file dot YAML"}},

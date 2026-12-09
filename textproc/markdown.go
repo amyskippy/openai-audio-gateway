@@ -240,7 +240,7 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies, filt
 				}
 			}
 			if policies.InlineCode == "verbalize" {
-				line.WriteString(speakSymbols(code.String(), inlineCodeSymbolRules, "slash"))
+				line.WriteString(speakInlineCode(code.String()))
 			}
 			return ast.WalkSkipChildren, nil
 		case *ast.RawHTML:

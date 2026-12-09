@@ -113,12 +113,21 @@ func (rules symbolRules) match(input string, offset int, r rune, slash string) (
 }
 
 func speakSymbols(input string, rules symbolRules, slash string) string {
-	var output strings.Builder
-	start := 0
-	for i, r := range input {
-		if i < start {
-			continue
-		}
+	return renderSpokenSymbols(input, rules, slash, false)
+}
+
+func speakInlineCode(input string) string {
+	return renderSpokenSymbols(input, inlineCodeSymbolRules, "slash", true)
+}
+
+type spokenSymbol struct {
+	start, end int
+	reading    string
+}
+
+func nextSpokenSymbol(input string, offset int, rules symbolRules, slash string) (spokenSymbol, bool) {
+	for index, r := range input[offset:] {
+		i := offset + index
 		spoken, size := rules.match(input, i, r, slash)
 		if size == 0 {
 			continue
@@ -130,15 +139,53 @@ func speakSymbols(input string, rules symbolRules, slash string) string {
 		case '\uFE0E':
 			end += size
 		}
-		output.WriteString(input[start:i])
-		start = end
-		writeSpokenSymbol(&output, spoken, input[start:])
+		return spokenSymbol{i, end, spoken}, true
 	}
-	if start == 0 {
+	return spokenSymbol{}, false
+}
+
+func renderSpokenSymbols(input string, rules symbolRules, slash string, pauseInlineCode bool) string {
+	symbol, found := nextSpokenSymbol(input, 0, rules, slash)
+	if !found {
 		return input
+	}
+	var output strings.Builder
+	start := 0
+	previousGapWasShort := false
+	for found {
+		next, hasNext := nextSpokenSymbol(input, symbol.end, rules, slash)
+		reading := symbol.reading
+		literal := input[start:symbol.start]
+		if pauseInlineCode {
+			shortGap := false
+			if hasNext {
+				gap := strings.TrimSpace(input[symbol.end:next.start])
+				if gap == "" {
+					reading += ","
+				}
+				shortGap = isShortCodeWord(gap)
+			}
+			if previousGapWasShort || shortGap {
+				literal = strings.TrimRightFunc(literal, unicode.IsSpace)
+				if literal != "" {
+					literal += ","
+				}
+			}
+			previousGapWasShort = shortGap
+		}
+		output.WriteString(literal)
+		start = symbol.end
+		writeSpokenSymbol(&output, reading, input[start:])
+		symbol, found = next, hasNext
 	}
 	output.WriteString(input[start:])
 	return output.String()
+}
+
+func isShortCodeWord(gap string) bool {
+	return gap != "" && utf8.RuneCountInString(gap) < 4 && !strings.ContainsFunc(gap, func(r rune) bool {
+		return !wordCharacter(r)
+	})
 }
 
 func writeSpokenSymbol(output *strings.Builder, spoken, rest string) {
