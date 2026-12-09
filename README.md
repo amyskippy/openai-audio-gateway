@@ -183,7 +183,7 @@ Headings, preserved lists, and code blocks follow their own policies.
 | `links` | `label` reads the visible label | `url` reads the destination, `omit` skips the link |
 | `images` | `alt_text` reads the image description | `omit` skips the image |
 | `code_blocks` | `omit` skips fenced and indented code blocks | `preserve` reads the code inside the block |
-| `inline_code` | `preserve` reads the code inside the backticks | `omit` skips it |
+| `inline_code` | `preserve` reads the code inside the backticks | `verbalize` names punctuation in the code, `omit` skips it |
 | `tables` | `omit` skips the table | `narrate` reads each row as column names followed by cell values |
 | `lists` | `sentence` adds sentence stops to list text | `preserve` keeps the text as written, `omit` skips the entire list |
 | `blockquotes` | `preserve` reads the quoted text | `omit` skips the quote |
@@ -193,6 +193,13 @@ Headings, preserved lists, and code blocks follow their own policies.
 HTML blocks are skipped. Presets can override individual Markdown policies.
 For example, a preset can set `markdown: {tables: narrate}` and inherit the
 Markdown enable switch and all other policies.
+
+With `markdown.inline_code: verbalize`, text inside backticks reads as literal
+code. For example, `` `- item` `` becomes `dash item`, `` `1.` `` becomes
+`1 dot`, and `` `| table |` `` becomes `pipe table pipe`.
+`nemo_text_processing` inside backticks becomes `nemo underscore text
+underscore processing`. Markdown list and table markers outside backticks
+follow their own policies. Fenced and indented code blocks follow `code_blocks`.
 
 #### `emoji`
 

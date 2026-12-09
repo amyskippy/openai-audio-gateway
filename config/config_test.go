@@ -90,7 +90,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
     - id: narrator
       model: qwen3-tts
       text_processing:
-        markdown: {headings: omit, tables: narrate, add_full_stops: false}
+        markdown: {headings: omit, tables: narrate, inline_code: verbalize, add_full_stops: false}
         emoji: {mode: preserve}
         filenames: {speak_hyphens: false}
         pronunciation: {case_sensitive: true}
@@ -141,6 +141,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 		options.OmitURLScheme || options.SpeakAmbiguousSlashes || options.MarkdownPolicies.Headings != "omit" ||
 		options.SymbolReplacements["→"] != "leads to" || options.SymbolReplacements["!="] != "does not equal" ||
 		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" ||
+		options.MarkdownPolicies.InlineCode != "verbalize" ||
 		options.IgnorePronunciationCase || options.Replacements["TTS"] != "T T S" {
 		t.Fatalf("narrator settings: enabled=%v, options=%+v", enabled, options)
 	}

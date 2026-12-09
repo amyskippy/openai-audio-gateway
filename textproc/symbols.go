@@ -26,6 +26,40 @@ var spokenSymbols = map[rune]string{
 	'™': "trademark",
 }
 
+var inlineCodeSymbolRules = newSymbolRules(map[string]string{
+	"!":  "exclamation mark",
+	"\"": "double quote",
+	"#":  "hash",
+	"$":  "dollar sign",
+	"%":  "percent sign",
+	"&":  "ampersand",
+	"'":  "single quote",
+	"(":  "left parenthesis",
+	")":  "right parenthesis",
+	"*":  "asterisk",
+	"+":  "plus",
+	",":  "comma",
+	"-":  "dash",
+	".":  "dot",
+	":":  "colon",
+	";":  "semicolon",
+	"<":  "less than",
+	"=":  "equals",
+	">":  "greater than",
+	"?":  "question mark",
+	"@":  "at sign",
+	"[":  "left bracket",
+	"\\": "backslash",
+	"]":  "right bracket",
+	"^":  "caret",
+	"_":  "underscore",
+	"`":  "backtick",
+	"{":  "left brace",
+	"|":  "pipe",
+	"}":  "right brace",
+	"~":  "tilde",
+}, false)
+
 type symbolRules map[byte][]symbolRule
 
 type symbolRule struct {
@@ -34,7 +68,7 @@ type symbolRule struct {
 	containsSlash        bool
 }
 
-func newSymbolRules(replacements map[string]string) symbolRules {
+func newSymbolRules(replacements map[string]string, wholeWords bool) symbolRules {
 	if len(replacements) == 0 {
 		return nil
 	}
@@ -46,7 +80,7 @@ func newSymbolRules(replacements map[string]string) symbolRules {
 		first, _ := utf8.DecodeRuneInString(key)
 		last, _ := utf8.DecodeLastRuneInString(key)
 		rules[key[0]] = append(rules[key[0]], symbolRule{
-			key: key, reading: reading, startsWord: wordCharacter(first), endsWord: wordCharacter(last),
+			key: key, reading: reading, startsWord: wholeWords && wordCharacter(first), endsWord: wholeWords && wordCharacter(last),
 			containsSlash: strings.ContainsRune(key, '/'),
 		})
 	}

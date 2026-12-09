@@ -165,7 +165,7 @@ func (p Markdown) validate(path string) error {
 		{"links", p.Links, []string{"label", "url", "omit"}},
 		{"images", p.Images, []string{"alt_text", "omit"}},
 		{"code_blocks", p.CodeBlocks, []string{"omit", "preserve"}},
-		{"inline_code", p.InlineCode, []string{"preserve", "omit"}},
+		{"inline_code", p.InlineCode, []string{"preserve", "verbalize", "omit"}},
 		{"tables", p.Tables, []string{"omit", "narrate"}},
 		{"lists", p.Lists, []string{"sentence", "preserve", "omit"}},
 		{"blockquotes", p.Blockquotes, []string{"preserve", "omit"}},

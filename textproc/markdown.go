@@ -226,13 +226,21 @@ func renderInline(block ast.Node, source []byte, policies MarkdownPolicies, filt
 			if policies.InlineCode == "omit" {
 				return ast.WalkSkipChildren, nil
 			}
+			var code strings.Builder
+			destination := &line
+			if policies.InlineCode == "verbalize" {
+				destination = &code
+			}
 			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 				value := c.(*ast.Text).Value(source)
 				chunk, split := strings.CutSuffix(string(value), "\n")
-				line.WriteString(chunk)
+				destination.WriteString(chunk)
 				if split {
-					line.WriteByte(' ')
+					destination.WriteByte(' ')
 				}
+			}
+			if policies.InlineCode == "verbalize" {
+				line.WriteString(speakSymbols(code.String(), inlineCodeSymbolRules, "slash"))
 			}
 			return ast.WalkSkipChildren, nil
 		case *ast.RawHTML:

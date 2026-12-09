@@ -102,7 +102,7 @@ tts:
   #     links: label
   #     images: alt_text
   #     code_blocks: omit
-  #     inline_code: preserve
+  #     inline_code: preserve           # preserve | verbalize | omit
   #     tables: omit
   #     lists: sentence
   #     blockquotes: preserve

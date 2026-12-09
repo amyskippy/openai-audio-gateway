@@ -84,6 +84,25 @@ func TestMarkdownAddsFullStopsToRenderedParagraphs(t *testing.T) {
 	}
 }
 
+func TestMarkdownVerbalizesInlineCodeWithoutReadingMarkdownMarkers(t *testing.T) {
+	input := "`- item`\n\n`1.`\n\n`| table |`\n\n" +
+		"1. Numbered item\n\n- List item\n\n" +
+		"| Heading |\n| --- |\n| Row |\n\n```text\n- raw\n```"
+	want := "dash item\n\n1 dot\n\npipe table pipe\n\nNumbered item.\n\nList item."
+	options := Options{Markdown: true, MarkdownPolicies: MarkdownPolicies{InlineCode: "verbalize"}}
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	options.MarkdownPolicies.CodeBlocks = "preserve"
+	if got := Process(input, options); got != want+"\n\n- raw" {
+		t.Fatalf("preserved code block changed: %q", got)
+	}
+	prose := "Read `nemo_text_processing` and `x_y/2`."
+	if got, want := Process(prose, options), "Read nemo underscore text underscore processing and x underscore y slash 2."; got != want {
+		t.Fatalf("inline code in prose got %q, want %q", got, want)
+	}
+}
+
 func TestMarkdownAddsFullStopsOnlyAtExplicitBreaks(t *testing.T) {
 	input := "Soft\nwrap  \n   🚀  \n\"Question?\"\\\nThird<br>Wait…<br>End"
 	want := "Soft wrap. \"Question?\" Third. Wait… End."

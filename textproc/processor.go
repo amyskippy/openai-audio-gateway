@@ -72,7 +72,7 @@ func Process(input string, options Options) string {
 		replacements = normalizeReplacements(replacements)
 	}
 	pronounce := pronunciationReplacer(replacements, options.IgnorePronunciationCase)
-	symbols := newSymbolRules(options.SymbolReplacements)
+	symbols := newSymbolRules(options.SymbolReplacements, true)
 	return mapProse(input, tags, func(prose string) string {
 		if options.Filenames || options.Symbols {
 			prose = speakSymbolsAndReferences(prose, options, symbols)
