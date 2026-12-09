@@ -17,8 +17,8 @@ const openingTokenPunctuation = "([{\"'“‘<"
 
 // Classify slashes on the original token, before filename rewriting separates
 // its extension from its basename.
-func speakReferences(input string, filenames, slashes, omitURLScheme bool) string {
-	if !(filenames && strings.ContainsRune(input, '.') || slashes && strings.ContainsRune(input, '/')) {
+func speakReferences(input string, options Options) string {
+	if !(options.Filenames && strings.ContainsRune(input, '.') || options.Symbols && strings.ContainsRune(input, '/')) {
 		return input
 	}
 	var output strings.Builder
@@ -29,14 +29,14 @@ func speakReferences(input string, filenames, slashes, omitURLScheme bool) strin
 		to := from + len(token)
 		spoken := token
 		word := ""
-		if slashes && strings.ContainsRune(token, '/') {
-			word = slashReading(token, previous, input[scanned:from], input[to:])
+		if options.Symbols && strings.ContainsRune(token, '/') {
+			word = slashReading(token, previous, input[scanned:from], input[to:], options.SpeakAmbiguousSlashes)
 		}
-		if filenames {
+		if options.Filenames {
 			spoken = speakFilenameDots(spoken)
 		}
 		if word != "" {
-			if omitURLScheme {
+			if options.OmitURLScheme {
 				spoken = stripURLScheme(spoken)
 			}
 			spoken = replaceSlashes(spoken, word)
@@ -68,7 +68,7 @@ func stripURLScheme(token string) string {
 	return token[:len(token)-len(body)] + rest
 }
 
-func slashReading(token, previous, before, after string) string {
+func slashReading(token, previous, before, after string, speakAmbiguous bool) string {
 	bare := trimTokenPunctuation(token)
 	slashes := strings.Count(bare, "/")
 	if slashes == 1 && bare != "24/7" {
@@ -88,13 +88,13 @@ func slashReading(token, previous, before, after string) string {
 			return "divided by"
 		}
 	}
-	if slashes != 0 && isSlashPath(bare) {
+	if slashes != 0 && isSlashPath(bare, speakAmbiguous) {
 		return "slash"
 	}
 	return ""
 }
 
-func isSlashPath(token string) bool {
+func isSlashPath(token string, speakAmbiguous bool) bool {
 	if token == "/" {
 		return false
 	}
@@ -113,7 +113,7 @@ func isSlashPath(token string) bool {
 			return false
 		}
 	}
-	return directory || len(components) > 2 || strings.ContainsRune(token, '.')
+	return speakAmbiguous || directory || len(components) > 2 || strings.ContainsRune(token, '.')
 }
 
 func trimTokenPunctuation(token string) string {

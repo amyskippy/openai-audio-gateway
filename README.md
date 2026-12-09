@@ -126,6 +126,7 @@ tts:
     symbols:
       enabled: true
       omit_url_scheme: false
+      speak_ambiguous_slashes: false
     pronunciation:
       enabled: true
       replacements:
@@ -213,7 +214,7 @@ For example, `3×4` becomes `3 times 4`, and `x≤10` becomes
 
 The forward slash is read according to context.
 
-| Input | Output with symbols enabled |
+| Input | Output with symbols enabled and default options |
 | --- | --- |
 | `8/2` or `8 / 2` | `8 divided by 2` |
 | `/etc/hosts` | `slash etc slash hosts` |
@@ -224,10 +225,14 @@ Set `symbols.omit_url_scheme: true` to read `https://example.org/docs` as
 `example.org slash docs`. This option defaults to false. A preset can
 override it while inheriting `symbols.enabled`.
 
-Relative paths are recognized when they have an explicit prefix such as `./`,
-a dotted component such as `src/file.yaml`, or multiple separators such as
-`src/config/defaults`. A bare pair such as `docs/readme` is ambiguous. Other
-ASCII operators, currencies, decimals, and version numbers pass through this
+By default, relative paths need a cue such as the `./` prefix, a dotted
+component like `src/file.yaml`, or multiple separators like
+`src/config/defaults`. Set `symbols.speak_ambiguous_slashes: true` to also
+say `example slash docs` for `example/docs` and `A slash B` for `A/B`.
+The token must contain a letter. Division still takes priority, and
+`24/7` and numeric dates keep their existing readings.
+
+Other ASCII operators, currencies, decimals, and version numbers pass through this
 stage. For a custom reading of a mapped symbol, use its spoken form as the
 pronunciation key, such as `"slash": "forward slash"`.
 

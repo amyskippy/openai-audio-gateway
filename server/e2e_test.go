@@ -323,6 +323,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			config.Preset{ID: "body-only", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
 				Markdown: config.Markdown{MarkdownPolicies: textproc.MarkdownPolicies{Headings: "omit", Tables: "narrate"}},
 			}},
+			config.Preset{ID: "slash-words", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Symbols: config.Symbols{SpeakAmbiguousSlashes: &enabled},
+			}},
 		)
 	})
 	for _, tc := range []struct {
@@ -338,6 +341,9 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			http.StatusOK, []string{"Café 2 times 3."}},
 		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},
 		{"spoken path", "{\"input\":\"`/etc/hosts`\"}", http.StatusOK, []string{"slash etc slash hosts"}},
+		{"default ambiguous slash", `{"input":"example/docs"}`, http.StatusOK, []string{"example/docs"}},
+		{"preset ambiguous slash", `{"model":"slash-words","input":"example/docs"}`, http.StatusOK, []string{"example slash docs"}},
+		{"preset numeric division", `{"model":"slash-words","input":"8/2"}`, http.StatusOK, []string{"8 divided by 2"}},
 		{"omit URL scheme", `{"input":"<https://example.org/a>"}`, http.StatusOK, []string{"example.org slash a"}},
 		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
 			http.StatusOK, []string{"Word: yammel."}},

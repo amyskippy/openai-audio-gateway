@@ -223,3 +223,15 @@ func TestOmitURLSchemePreservesSlashContext(t *testing.T) {
 		t.Fatalf("disabled symbols changed the URL to %q", got)
 	}
 }
+
+func TestSpeakAmbiguousSlashesKeepsNumericReadings(t *testing.T) {
+	input := "example/docs, A/B, docs/123, and café/menu. 8/2, 9 / 3, 3.5/2, 24/7, 2026/12/09."
+	want := "example slash docs, A slash B, docs slash 123, and café slash menu. " +
+		"8 divided by 2, 9 divided by 3, 3.5 divided by 2, 24/7, 2026/12/09."
+	if got := Process(input, Options{Symbols: true, SpeakAmbiguousSlashes: true}); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := Process(input, Options{SpeakAmbiguousSlashes: true}); got != input {
+		t.Fatalf("disabled symbols changed input: %q", got)
+	}
+}

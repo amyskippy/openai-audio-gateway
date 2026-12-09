@@ -26,8 +26,9 @@ type TextStage struct {
 }
 
 type Symbols struct {
-	Enabled       *bool `yaml:"enabled"`
-	OmitURLScheme *bool `yaml:"omit_url_scheme"`
+	Enabled               *bool `yaml:"enabled"`
+	OmitURLScheme         *bool `yaml:"omit_url_scheme"`
+	SpeakAmbiguousSlashes *bool `yaml:"speak_ambiguous_slashes"`
 }
 
 type Unicode struct {
@@ -54,14 +55,15 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	base, override := t.TextProcessing, preset.TextProcessing
 	enabled := textStageEnabled(base.Enabled, override.Enabled)
 	options := textproc.Options{
-		NormalizeUnicode: textStageEnabled(base.Unicode.Enabled, override.Unicode.Enabled),
-		Markdown:         textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
-		MarkdownPolicies: mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
-		RemoveEmoji:      cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
-		Filenames:        textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
-		Symbols:          textStageEnabled(base.Symbols.Enabled, override.Symbols.Enabled),
-		OmitURLScheme:    textStageEnabled(base.Symbols.OmitURLScheme, override.Symbols.OmitURLScheme),
-		PreserveTags:     base.PreserveTags,
+		NormalizeUnicode:      textStageEnabled(base.Unicode.Enabled, override.Unicode.Enabled),
+		Markdown:              textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
+		MarkdownPolicies:      mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
+		RemoveEmoji:           cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
+		Filenames:             textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
+		Symbols:               textStageEnabled(base.Symbols.Enabled, override.Symbols.Enabled),
+		OmitURLScheme:         textStageEnabled(base.Symbols.OmitURLScheme, override.Symbols.OmitURLScheme),
+		SpeakAmbiguousSlashes: textStageEnabled(base.Symbols.SpeakAmbiguousSlashes, override.Symbols.SpeakAmbiguousSlashes),
+		PreserveTags:          base.PreserveTags,
 	}
 	if override.PreserveTags != nil {
 		options.PreserveTags = override.PreserveTags
