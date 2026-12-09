@@ -103,6 +103,9 @@ both buffered audio and streaming MP3.
 tts:
   text_processing:
     enabled: true
+    unicode:
+      enabled: true
+      form: NFC
     markdown:
       enabled: true
       headings: sentence
@@ -116,7 +119,11 @@ tts:
       blockquotes: preserve
       strikethrough: omit
       horizontal_rules: pause
+    emoji:
+      mode: remove
     filenames:
+      enabled: true
+    symbols:
       enabled: true
     pronunciation:
       enabled: true
@@ -139,6 +146,14 @@ tts:
 Set `enabled: true` to turn on text preprocessing. It defaults to false.
 Enable each stage you want to run. If the enabled stages remove all input
 text, the gateway returns HTTP 400 with `empty_processed_input`.
+
+#### `unicode`
+
+Set `unicode.enabled: true` to normalize canonically equivalent text.
+`form: NFC` is the default and the supported form. For example, an `e`
+followed by a combining acute accent becomes `é`. Accents and case are
+preserved, and pronunciation keys are normalized the same way. If a dictionary
+contains equivalent keys, the NFC spelling takes precedence when present.
 
 #### `markdown`
 
@@ -164,6 +179,13 @@ HTML blocks are skipped. Presets can override individual Markdown policies.
 For example, a preset can set `markdown: {tables: narrate}` and inherit the
 Markdown enable switch and all other policies.
 
+#### `emoji`
+
+Use `mode: remove` to remove recognized Unicode emoji, including flags,
+keycaps, skin-tone sequences, and joined emoji such as 👩🏽‍💻. The default
+is `mode: preserve`. Removal works on the rendered text when Markdown is
+enabled, and leaves shortcode text such as `:rocket:` alone.
+
 #### `filenames`
 
 Set `filenames.enabled: true` to speak the dots in filenames.
@@ -175,10 +197,28 @@ Bare hostnames follow the filename rule, so `example.org` becomes
 `example dot org`. The filename stage preserves decimals, IP addresses,
 version strings like `v1.2.3`, URLs with a scheme, and email addresses.
 
+#### `symbols`
+
+Set `symbols.enabled: true` to speak these Unicode symbols in English.
+For example, `3×4` becomes `3 times 4`, and `x≤10` becomes
+`x less than or equal to 10`.
+
+| Symbols | Spoken forms |
+| --- | --- |
+| `− ± × ÷` | minus, plus or minus, times, divided by |
+| `≠ ≈ ≤ ≥` | does not equal, approximately equals, less than or equal to, greater than or equal to |
+| `← → ↔ ⇒ ⇔` | left arrow, right arrow, left right arrow, implies, if and only if |
+| `© ® ™` | copyright, registered trademark, trademark |
+
+ASCII operators, currencies, decimals, and version numbers go through as
+written at this stage. For a custom reading of a mapped symbol, use its
+spoken form as the pronunciation key, such as `"right arrow": "goes to"`.
+
 #### `pronunciation`
 
 Set `pronunciation.enabled: true` to apply the dictionary in
-`pronunciation.replacements` after Markdown and filename processing.
+`pronunciation.replacements` after Unicode, Markdown, emoji, filename, and
+symbol processing.
 Rules match case-sensitive literal terms at word boundaries, prefer the longest
 match at each position, and apply once.
 
@@ -194,7 +234,8 @@ explicit wording `version one point two point three`.
 
 List bracketed cues such as `[laugh]`, `[sigh]`, and `[breath]` to keep them
 literal in spoken content. Markdown rendering recognizes them as cues, and
-filename and pronunciation processing leave them intact.
+emoji, filename, symbol, and pronunciation processing leave them intact.
+With Unicode normalization enabled, cues and configured tags match in NFC.
 
 #### Preset overrides
 

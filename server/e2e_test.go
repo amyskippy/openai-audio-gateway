@@ -309,8 +309,11 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		cfg.TTS.MaxInputChars = 21
 		cfg.TTS.TextProcessing = config.TextProcessing{
 			Enabled:   &enabled,
+			Unicode:   config.Unicode{Enabled: &enabled},
 			Markdown:  config.Markdown{Enabled: &enabled},
+			Emoji:     config.Emoji{Mode: "remove"},
 			Filenames: config.TextStage{Enabled: &enabled},
+			Symbols:   config.TextStage{Enabled: &enabled},
 			Pronunciation: config.Pronunciation{
 				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
 			},
@@ -331,10 +334,13 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
 			http.StatusOK, []string{"C plus plus.", "See the docs."}},
 		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,
+			http.StatusOK, []string{"Café 2 times 3."}},
 		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
 			http.StatusOK, []string{"Word: yammel."}},
 		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},
 		{"empty", "{\"input\":\"```bash\\nskip\\n```\"}", http.StatusBadRequest, nil},
+		{"emoji only", `{"input":"# 👩🏽‍💻"}`, http.StatusBadRequest, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := doJSON(t, gateway.URL+"/v1/audio/speech", tc.body)

@@ -91,6 +91,9 @@ tts:
   # Optional. Runs after preset selection and before chunking.
   # text_processing:
   #   enabled: true
+  #   unicode:
+  #     enabled: true
+  #     form: NFC
   #   markdown:
   #     enabled: true
   #     headings: sentence
@@ -104,9 +107,13 @@ tts:
   #     blockquotes: preserve
   #     strikethrough: omit
   #     horizontal_rules: pause
+  #   emoji:
+  #     mode: remove                  # preserve (default) | remove
   #   # Optional. Speak filename dots before pronunciation.
   #   # filenames:
   #   #   enabled: true
+  #   symbols:
+  #     enabled: false
   #   pronunciation:
   #     enabled: true
   #     replacements:

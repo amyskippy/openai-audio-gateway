@@ -1,41 +1,88 @@
 // Package textproc prepares text for speech synthesis.
 package textproc
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+)
 
 type Options struct {
+	NormalizeUnicode bool
 	Markdown         bool
 	MarkdownPolicies MarkdownPolicies
+	RemoveEmoji      bool
 	Filenames        bool
+	Symbols          bool
 	Replacements     map[string]string
 	PreserveTags     []string
 }
 
-// Process renders Markdown, speaks filename dots, then applies pronunciation rules.
+// Process applies the enabled stages in speech order.
 func Process(input string, options Options) string {
+	if options.NormalizeUnicode {
+		input = norm.NFC.String(input)
+	}
 	var tags map[string]struct{}
 	if len(options.PreserveTags) != 0 {
 		tags = make(map[string]struct{}, len(options.PreserveTags))
 		for _, tag := range options.PreserveTags {
+			if options.NormalizeUnicode {
+				tag = norm.NFC.String(tag)
+			}
 			tags[tag] = struct{}{}
 		}
 	}
-	if options.Markdown {
-		input = renderMarkdown(input, tags, options.MarkdownPolicies)
+	filterEmoji := func(prose string) string {
+		if options.RemoveEmoji {
+			return mapProse(prose, tags, removeEmoji)
+		}
+		return prose
 	}
-	if !options.Filenames && len(options.Replacements) == 0 {
+	if options.Markdown {
+		input = renderMarkdown(input, tags, options.MarkdownPolicies, filterEmoji)
+		if options.NormalizeUnicode {
+			// Rendering can join characters or introduce them through entities.
+			input = norm.NFC.String(input)
+		}
+	} else {
+		input = filterEmoji(input)
+	}
+	if !options.Filenames && !options.Symbols && len(options.Replacements) == 0 {
 		return input
 	}
-	pronounce := pronunciationReplacer(options.Replacements)
+	replacements := options.Replacements
+	if options.NormalizeUnicode && len(replacements) != 0 {
+		replacements = normalizeReplacements(replacements)
+	}
+	pronounce := pronunciationReplacer(replacements)
 	return mapProse(input, tags, func(prose string) string {
 		if options.Filenames {
 			prose = speakFilenameDots(prose)
+		}
+		if options.Symbols {
+			prose = speakSymbols(prose)
 		}
 		if pronounce != nil {
 			prose = pronounce(prose)
 		}
 		return prose
 	})
+}
+
+func normalizeReplacements(replacements map[string]string) map[string]string {
+	normalized := make(map[string]string, len(replacements))
+	for _, term := range slices.Sorted(maps.Keys(replacements)) {
+		key := norm.NFC.String(term)
+		// Prefer a key already spelled in NFC. Otherwise use the first key
+		// in lexical order so equivalent spellings cannot vary by request.
+		if _, exists := normalized[key]; !exists || term == key {
+			normalized[key] = norm.NFC.String(replacements[term])
+		}
+	}
+	return normalized
 }
 
 func mapProse(input string, tags map[string]struct{}, transform func(string) string) string {

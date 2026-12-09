@@ -115,3 +115,70 @@ func TestFilenameDotsKeepNumbersAndNetworkAddresses(t *testing.T) {
 		t.Fatalf("disabled processing changed input: %q", got)
 	}
 }
+
+func TestUnicodeNormalizationForMarkdownPronunciationAndTags(t *testing.T) {
+	input := "**Cafe\u0301** ve&#x301;lo [cue\u0301] 🚀 Ａ ①"
+	options := Options{
+		NormalizeUnicode: true,
+		Markdown:         true,
+		Replacements:     map[string]string{"Café": "coffee", "ve\u0301lo": "bike", "cué": "changed"},
+		PreserveTags:     []string{"[cué]"},
+	}
+	want := "coffee bike [cué] 🚀 Ａ ①"
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	options.NormalizeUnicode = false
+	if got := Process("Cafe\u0301", options); got != "Cafe\u0301" {
+		t.Fatalf("disabled normalization changed input: %q", got)
+	}
+}
+
+func TestUnicodePronunciationPrefersCanonicalKey(t *testing.T) {
+	options := Options{
+		NormalizeUnicode: true,
+		Replacements:     map[string]string{"Café": "canonical", "Cafe\u0301": "decomposed"},
+	}
+	if got := Process("Cafe\u0301 Café", options); got != "canonical canonical" {
+		t.Fatalf("unexpected pronunciation: %q", got)
+	}
+}
+
+func TestRemoveEmojiClustersBeforePronunciation(t *testing.T) {
+	input := "# GPU 🚀\n\nHi👩🏽‍💻🇬🇧1️⃣world! [🚀] © ©️. 神\U000E0100"
+	options := Options{
+		Markdown:     true,
+		RemoveEmoji:  true,
+		Replacements: map[string]string{"world": "there"},
+		PreserveTags: []string{"[🚀]"},
+	}
+	want := "GPU.\n\nHi there! [🚀] ©. 神\U000E0100"
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for _, emojiOnly := range []string{"👍🏽🇬🇧", "# 🚀", "- 🚀", "| emoji |\n| --- |\n| &#x1F680; |"} {
+		options.MarkdownPolicies.Tables = "narrate"
+		if got := Process(emojiOnly, options); got != "" {
+			t.Errorf("expected %q to be removed, got %q", emojiOnly, got)
+		}
+	}
+}
+
+func TestSpeakTechnicalSymbols(t *testing.T) {
+	input := "Cafe\u0301🚀→(3×4) ≥ 10±2, ©︎ Example™. ↔️ [A→B] C++ £2.50 v1.2.3"
+	options := Options{
+		NormalizeUnicode: true,
+		RemoveEmoji:      true,
+		Symbols:          true,
+		PreserveTags:     []string{"[A→B]"},
+		Replacements:     map[string]string{"C++": "C plus plus", "right arrow": "goes to"},
+	}
+	want := "Café goes to (3 times 4) greater than or equal to 10 plus or minus 2, copyright Example trademark. [A→B] C plus plus £2.50 v1.2.3"
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	options.RemoveEmoji = false
+	if got := Process("↔️", options); got != "↔️" {
+		t.Fatalf("expected explicit emoji presentation to be preserved, got %q", got)
+	}
+}

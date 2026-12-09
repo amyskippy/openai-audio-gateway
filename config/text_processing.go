@@ -12,14 +12,26 @@ import (
 // TextProcessing uses nil to distinguish inherited settings from explicit overrides.
 type TextProcessing struct {
 	Enabled       *bool         `yaml:"enabled"`
+	Unicode       Unicode       `yaml:"unicode"`
 	Markdown      Markdown      `yaml:"markdown"`
+	Emoji         Emoji         `yaml:"emoji"`
 	Filenames     TextStage     `yaml:"filenames"`
+	Symbols       TextStage     `yaml:"symbols"`
 	Pronunciation Pronunciation `yaml:"pronunciation"`
 	PreserveTags  []string      `yaml:"preserve_tags"`
 }
 
 type TextStage struct {
 	Enabled *bool `yaml:"enabled"`
+}
+
+type Unicode struct {
+	Enabled *bool  `yaml:"enabled"`
+	Form    string `yaml:"form"`
+}
+
+type Emoji struct {
+	Mode string `yaml:"mode"`
 }
 
 type Markdown struct {
@@ -37,9 +49,12 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 	base, override := t.TextProcessing, preset.TextProcessing
 	enabled := textStageEnabled(base.Enabled, override.Enabled)
 	options := textproc.Options{
+		NormalizeUnicode: textStageEnabled(base.Unicode.Enabled, override.Unicode.Enabled),
 		Markdown:         textStageEnabled(base.Markdown.Enabled, override.Markdown.Enabled),
 		MarkdownPolicies: mergeMarkdownPolicies(base.Markdown.MarkdownPolicies, override.Markdown.MarkdownPolicies),
+		RemoveEmoji:      cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
 		Filenames:        textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
+		Symbols:          textStageEnabled(base.Symbols.Enabled, override.Symbols.Enabled),
 		PreserveTags:     base.PreserveTags,
 	}
 	if override.PreserveTags != nil {
@@ -51,7 +66,8 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 			options.Replacements = override.Pronunciation.Replacements
 		}
 	}
-	return options, enabled && (options.Markdown || options.Filenames || len(options.Replacements) != 0)
+	return options, enabled && (options.NormalizeUnicode || options.Markdown || options.RemoveEmoji ||
+		options.Filenames || options.Symbols || len(options.Replacements) != 0)
 }
 
 func mergeMarkdownPolicies(base, override textproc.MarkdownPolicies) textproc.MarkdownPolicies {
@@ -78,6 +94,16 @@ func textStageEnabled(base, override *bool) bool {
 }
 
 func (p TextProcessing) validate(path string) error {
+	switch p.Unicode.Form {
+	case "", "NFC":
+	default:
+		return fmt.Errorf("%s.unicode.form: unknown %q (want NFC)", path, p.Unicode.Form)
+	}
+	switch p.Emoji.Mode {
+	case "", "preserve", "remove":
+	default:
+		return fmt.Errorf("%s.emoji.mode: unknown %q (want preserve or remove)", path, p.Emoji.Mode)
+	}
 	if err := p.Markdown.validate(path + ".markdown"); err != nil {
 		return err
 	}

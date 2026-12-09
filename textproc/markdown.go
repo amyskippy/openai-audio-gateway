@@ -20,13 +20,17 @@ var markdown = goldmark.New(
 	goldmark.WithParserOptions(parser.WithInlineParsers(util.Prioritized(speechTagParser{}, 150))),
 )
 
-func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPolicies) string {
+func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPolicies, filterEmoji func(string) string) string {
 	ctx := parser.NewContext()
 	ctx.Set(speechTagsKey, tags)
 	source := []byte(input)
 	doc := markdown.Parser().Parse(text.NewReader(source), parser.WithContext(ctx))
 	var output strings.Builder
 	listDepth := 0
+	renderText := func(node ast.Node) string {
+		// Filter before adding synthetic punctuation or table labels.
+		return strings.TrimSpace(filterEmoji(renderInline(node, source, policies)))
+	}
 	const paragraphBreak = "\n\n"
 	separator := paragraphBreak
 	writeBlock := func(spoken string) {
@@ -51,12 +55,12 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 			return ast.WalkSkipChildren, nil
 		case ast.KindCodeBlock, ast.KindFencedCodeBlock:
 			if policies.CodeBlocks == "preserve" {
-				writeBlock(strings.TrimRight(string(node.Lines().Value(source)), "\r\n"))
+				writeBlock(strings.TrimRight(filterEmoji(string(node.Lines().Value(source))), "\r\n"))
 			}
 			return ast.WalkSkipChildren, nil
 		case extast.KindTable:
 			if policies.Tables == "narrate" {
-				writeBlock(narrateTable(node, source, policies))
+				writeBlock(narrateTable(node, renderText))
 			}
 			return ast.WalkSkipChildren, nil
 		case ast.KindThematicBreak:
@@ -77,7 +81,7 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 			listDepth++
 		case ast.KindHeading:
 			if policies.Headings != "omit" {
-				spoken := strings.TrimSpace(renderInline(node, source, policies))
+				spoken := renderText(node)
 				if policies.Headings != "preserve" {
 					spoken = endSentence(spoken)
 				}
@@ -85,7 +89,7 @@ func renderMarkdown(input string, tags map[string]struct{}, policies MarkdownPol
 			}
 			return ast.WalkSkipChildren, nil
 		case ast.KindParagraph, ast.KindTextBlock:
-			spoken := strings.TrimSpace(renderInline(node, source, policies))
+			spoken := renderText(node)
 			if listDepth > 0 && policies.Lists != "preserve" {
 				spoken = endSentence(spoken)
 			}
@@ -105,14 +109,14 @@ func endSentence(spoken string) string {
 	return spoken
 }
 
-func narrateTable(table ast.Node, source []byte, policies MarkdownPolicies) string {
+func narrateTable(table ast.Node, renderText func(ast.Node) string) string {
 	header := table.FirstChild()
 	if header == nil {
 		return ""
 	}
 	var headings []string
 	for cell := header.FirstChild(); cell != nil; cell = cell.NextSibling() {
-		headings = append(headings, strings.TrimSpace(renderInline(cell, source, policies)))
+		headings = append(headings, renderText(cell))
 	}
 	if header.NextSibling() == nil {
 		var spoken []string
@@ -128,7 +132,7 @@ func narrateTable(table ast.Node, source []byte, policies MarkdownPolicies) stri
 		var values []string
 		column := 0
 		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
-			value := strings.TrimSpace(renderInline(cell, source, policies))
+			value := renderText(cell)
 			if value != "" {
 				if column < len(headings) && headings[column] != "" {
 					value = headings[column] + ": " + value
