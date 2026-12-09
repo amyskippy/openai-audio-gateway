@@ -16,13 +16,18 @@ type TextProcessing struct {
 	Markdown      Markdown      `yaml:"markdown"`
 	Emoji         Emoji         `yaml:"emoji"`
 	Filenames     TextStage     `yaml:"filenames"`
-	Symbols       TextStage     `yaml:"symbols"`
+	Symbols       Symbols       `yaml:"symbols"`
 	Pronunciation Pronunciation `yaml:"pronunciation"`
 	PreserveTags  []string      `yaml:"preserve_tags"`
 }
 
 type TextStage struct {
 	Enabled *bool `yaml:"enabled"`
+}
+
+type Symbols struct {
+	Enabled       *bool `yaml:"enabled"`
+	OmitURLScheme *bool `yaml:"omit_url_scheme"`
 }
 
 type Unicode struct {
@@ -55,6 +60,7 @@ func (t TTS) TextProcessingFor(preset Preset) (textproc.Options, bool) {
 		RemoveEmoji:      cmp.Or(override.Emoji.Mode, base.Emoji.Mode) == "remove",
 		Filenames:        textStageEnabled(base.Filenames.Enabled, override.Filenames.Enabled),
 		Symbols:          textStageEnabled(base.Symbols.Enabled, override.Symbols.Enabled),
+		OmitURLScheme:    textStageEnabled(base.Symbols.OmitURLScheme, override.Symbols.OmitURLScheme),
 		PreserveTags:     base.PreserveTags,
 	}
 	if override.PreserveTags != nil {

@@ -10,11 +10,14 @@ var (
 	numberOperand = regexp.MustCompile(`^[+\-−]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
 	fileComponent = regexp.MustCompile(`^[\p{L}\p{M}\p{N}_~.-]+$`)
 	windowsPath   = regexp.MustCompile(`^[A-Za-z]:/`)
+	urlScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 )
+
+const openingTokenPunctuation = "([{\"'“‘<"
 
 // Classify slashes on the original token, before filename rewriting separates
 // its extension from its basename.
-func speakReferences(input string, filenames, slashes bool) string {
+func speakReferences(input string, filenames, slashes, omitURLScheme bool) string {
 	if !(filenames && strings.ContainsRune(input, '.') || slashes && strings.ContainsRune(input, '/')) {
 		return input
 	}
@@ -33,6 +36,9 @@ func speakReferences(input string, filenames, slashes bool) string {
 			spoken = speakFilenameDots(spoken)
 		}
 		if word != "" {
+			if omitURLScheme {
+				spoken = stripURLScheme(spoken)
+			}
 			spoken = replaceSlashes(spoken, word)
 		}
 		if spoken != token {
@@ -47,6 +53,19 @@ func speakReferences(input string, filenames, slashes bool) string {
 	}
 	output.WriteString(input[written:])
 	return output.String()
+}
+
+func stripURLScheme(token string) string {
+	body := strings.TrimLeft(token, openingTokenPunctuation)
+	scheme := urlScheme.FindString(body)
+	if scheme == "" || windowsPath.MatchString(body) {
+		return token
+	}
+	rest := body[len(scheme):]
+	if trimTokenPunctuation(rest) == "" {
+		return token
+	}
+	return token[:len(token)-len(body)] + rest
 }
 
 func slashReading(token, previous, before, after string) string {
@@ -98,7 +117,7 @@ func isSlashPath(token string) bool {
 }
 
 func trimTokenPunctuation(token string) string {
-	token = strings.TrimLeft(token, "([{\"'“‘<")
+	token = strings.TrimLeft(token, openingTokenPunctuation)
 	return strings.TrimRight(token, ")]}\"'”’>.,;:!?")
 }
 

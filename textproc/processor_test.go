@@ -204,3 +204,22 @@ func TestReadSlashInContext(t *testing.T) {
 		t.Errorf("disabled symbols changed slash handling: %q", got)
 	}
 }
+
+func TestOmitURLSchemePreservesSlashContext(t *testing.T) {
+	options := Options{Markdown: true, Filenames: true, Symbols: true, OmitURLScheme: true}
+	input := "See [the guide](https://example.org/docs) or <https://example.org/docs>.\n\n" +
+		"(`HTTP://example.org`), `https://example.org/8/2`, `C://Temp`, and 8/2."
+	want := "See the guide or example.org slash docs.\n\n" +
+		"(example.org), example.org slash 8 slash 2, C: slash slash Temp, and 8 divided by 2."
+	if got := Process(input, options); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	options.MarkdownPolicies.Links = "url"
+	if got := Process("[Guide](https://example.org/docs)", options); got != "example.org slash docs" {
+		t.Fatalf("Markdown URL was rendered as %q", got)
+	}
+	options.Symbols = false
+	if got := Process("https://example.org/docs", options); got != "https://example.org/docs" {
+		t.Fatalf("disabled symbols changed the URL to %q", got)
+	}
+}

@@ -92,13 +92,14 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
       text_processing:
         markdown: {headings: omit, tables: narrate}
         emoji: {mode: preserve}
+        symbols: {omit_url_scheme: false}
   text_processing:
     enabled: true
     unicode: {enabled: true, form: NFC}
     markdown: {enabled: true, headings: preserve, links: url}
     emoji: {mode: remove}
     filenames: {enabled: true}
-    symbols: {enabled: true}
+    symbols: {enabled: true, omit_url_scheme: true}
     pronunciation:
       enabled: true
       replacements: {TTS: T T S}
@@ -110,7 +111,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	}
 	options, enabled := cfg.TTS.TextProcessingFor(Preset{})
 	if !enabled || !options.Markdown || !options.Filenames || !options.NormalizeUnicode || !options.RemoveEmoji ||
-		!options.Symbols || options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
+		!options.Symbols || !options.OmitURLScheme || options.Replacements["TTS"] != "T T S" || len(options.PreserveTags) != 1 {
 		t.Fatalf("global settings: enabled=%v, options=%+v", enabled, options)
 	}
 	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[0])
@@ -123,7 +124,7 @@ func TestTTSTextProcessingPresetOverrides(t *testing.T) {
 	}
 	options, enabled = cfg.TTS.TextProcessingFor(cfg.TTS.Presets[2])
 	if !enabled || !options.Markdown || !options.NormalizeUnicode || options.RemoveEmoji || !options.Symbols ||
-		options.MarkdownPolicies.Headings != "omit" ||
+		options.OmitURLScheme || options.MarkdownPolicies.Headings != "omit" ||
 		options.MarkdownPolicies.Links != "url" || options.MarkdownPolicies.Tables != "narrate" {
 		t.Fatalf("narrator settings: enabled=%v, options=%+v", enabled, options)
 	}

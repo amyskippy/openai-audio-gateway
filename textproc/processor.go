@@ -16,6 +16,7 @@ type Options struct {
 	RemoveEmoji      bool
 	Filenames        bool
 	Symbols          bool
+	OmitURLScheme    bool
 	Replacements     map[string]string
 	PreserveTags     []string
 }
@@ -60,7 +61,7 @@ func Process(input string, options Options) string {
 	pronounce := pronunciationReplacer(replacements)
 	return mapProse(input, tags, func(prose string) string {
 		if options.Filenames || options.Symbols {
-			prose = speakReferences(prose, options.Filenames, options.Symbols)
+			prose = speakReferences(prose, options.Filenames, options.Symbols, options.OmitURLScheme)
 		}
 		if options.Symbols {
 			prose = speakSymbols(prose)

@@ -313,7 +313,7 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			Markdown:  config.Markdown{Enabled: &enabled},
 			Emoji:     config.Emoji{Mode: "remove"},
 			Filenames: config.TextStage{Enabled: &enabled},
-			Symbols:   config.TextStage{Enabled: &enabled},
+			Symbols:   config.Symbols{Enabled: &enabled, OmitURLScheme: &enabled},
 			Pronunciation: config.Pronunciation{
 				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
 			},
@@ -338,6 +338,7 @@ func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
 			http.StatusOK, []string{"Café 2 times 3."}},
 		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},
 		{"spoken path", "{\"input\":\"`/etc/hosts`\"}", http.StatusOK, []string{"slash etc slash hosts"}},
+		{"omit URL scheme", `{"input":"<https://example.org/a>"}`, http.StatusOK, []string{"example.org slash a"}},
 		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
 			http.StatusOK, []string{"Word: yammel."}},
 		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},

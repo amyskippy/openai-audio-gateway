@@ -125,6 +125,7 @@ tts:
       enabled: true
     symbols:
       enabled: true
+      omit_url_scheme: false
     pronunciation:
       enabled: true
       replacements:
@@ -218,6 +219,10 @@ The forward slash is read according to context.
 | `/etc/hosts` | `slash etc slash hosts` |
 | `https://example.org/docs` | `https: slash slash example.org slash docs` |
 | `24/7`, `2026/12/09`, or `A/B` | Passed through as written |
+
+Set `symbols.omit_url_scheme: true` to read `https://example.org/docs` as
+`example.org slash docs`. This option defaults to false. A preset can
+override it while inheriting `symbols.enabled`.
 
 Relative paths are recognized when they have an explicit prefix such as `./`,
 a dotted component such as `src/file.yaml`, or multiple separators such as
