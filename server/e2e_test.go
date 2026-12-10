@@ -9,12 +9,14 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/crawlingweapon/openai-audio-gateway/config"
 	"github.com/crawlingweapon/openai-audio-gateway/logging"
 	"github.com/crawlingweapon/openai-audio-gateway/metrics"
+	"github.com/crawlingweapon/openai-audio-gateway/textproc"
 )
 
 // mockWAV builds a tiny valid WAV so STT passthrough (transcode: auto)
@@ -285,6 +287,114 @@ func TestE2ETTSPresetRewritesBody(t *testing.T) {
 	}
 	if resp.Header.Get("Content-Type") != "audio/wav" {
 		t.Errorf("passthrough content-type = %q", resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestE2ETTSTextProcessingBeforeChunking(t *testing.T) {
+	inputs := make(chan string, 16)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req speechRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode upstream request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		inputs <- req.Input
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Write(mockWAV())
+	}))
+	t.Cleanup(upstream.Close)
+	gateway, _ := testServer(t, upstream.URL, upstream.URL, func(cfg *config.Config) {
+		enabled, disabled := true, false
+		cfg.TTS.MaxInputChars = 21
+		cfg.TTS.TextProcessing = config.TextProcessing{
+			Enabled:   &enabled,
+			Unicode:   config.Unicode{Enabled: &enabled},
+			Markdown:  config.Markdown{Enabled: &enabled},
+			Emoji:     config.Emoji{Mode: "remove"},
+			Filenames: config.Filenames{Enabled: &enabled},
+			Symbols: config.Symbols{
+				Enabled: &enabled, OmitURLScheme: &enabled,
+				Replacements: map[string]string{"→": "to", "!=": "does not equal"},
+			},
+			Pronunciation: config.Pronunciation{
+				Enabled: &enabled, Replacements: map[string]string{"C++": "C plus plus", "yaml": "yammel"},
+			},
+		}
+		cfg.TTS.Presets = append(cfg.TTS.Presets,
+			config.Preset{ID: "raw", Model: "qwen3-tts", TextProcessing: config.TextProcessing{Enabled: &disabled}},
+			config.Preset{ID: "body-only", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Markdown: config.Markdown{MarkdownPolicies: textproc.MarkdownPolicies{Headings: "omit", Tables: "narrate"}},
+			}},
+			config.Preset{ID: "slash-words", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Symbols: config.Symbols{SpeakAmbiguousSlashes: &enabled, Replacements: map[string]string{"→": "right arrow"}},
+			}},
+			config.Preset{ID: "folded-pronunciation", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Pronunciation: config.Pronunciation{CaseSensitive: &disabled},
+			}},
+			config.Preset{ID: "filename-dashes", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Filenames: config.Filenames{SpeakHyphens: &enabled},
+			}},
+			config.Preset{ID: "full-stops", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Markdown: config.Markdown{AddFullStops: &enabled},
+			}},
+			config.Preset{ID: "inline-code", Model: "qwen3-tts", TextProcessing: config.TextProcessing{
+				Markdown: config.Markdown{MarkdownPolicies: textproc.MarkdownPolicies{InlineCode: "verbalize"}},
+			}},
+		)
+	})
+	for _, tc := range []struct {
+		name   string
+		body   string
+		status int
+		chunks []string
+	}{
+		{"processed", "{\"input\":\"# **C++**\\n\\nSee [the docs](https://example.org).\\n\\n```bash\\nskip\\n```\"}",
+			http.StatusOK, []string{"C plus plus.", "See the docs."}},
+		{"filename", `{"input":"**file.yaml**"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"markdown default paragraph", `{"input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level"}},
+		{"preset markdown full stop", `{"model":"full-stops","input":"**1. Prompt-level**"}`, http.StatusOK, []string{"1. Prompt-level."}},
+		{"preset inline code", "{\"model\":\"inline-code\",\"input\":\"`| table |`\"}", http.StatusOK, []string{"pipe table pipe"}},
+		{"preset inline code pauses", "{\"model\":\"inline-code\",\"input\":\"`---`\"}", http.StatusOK, []string{"dash, dash, dash"}},
+		{"default filename hyphen", `{"input":"a-b.csv"}`, http.StatusOK, []string{"a-b dot csv"}},
+		{"preset filename hyphen", `{"model":"filename-dashes","input":"a-b.csv"}`, http.StatusOK, []string{"a dash b dot csv"}},
+		{"case-sensitive pronunciation", `{"input":"file.YAML"}`, http.StatusOK, []string{"file dot YAML"}},
+		{"preset case-insensitive pronunciation", `{"model":"folded-pronunciation","input":"file.YAML"}`, http.StatusOK, []string{"file dot yammel"}},
+		{"Unicode, emoji and symbols", `{"input":"**Cafe\u0301** 🚀 2×3."}`,
+			http.StatusOK, []string{"Café 2 times 3."}},
+		{"spoken division", `{"input":"**8 / 2**"}`, http.StatusOK, []string{"8 divided by 2"}},
+		{"custom symbol", `{"input":"A→B"}`, http.StatusOK, []string{"A to B"}},
+		{"preset symbol override", `{"model":"slash-words","input":"A→B"}`, http.StatusOK, []string{"A right arrow B"}},
+		{"preset inherited symbol", `{"model":"slash-words","input":"A!=B"}`, http.StatusOK, []string{"A does not equal B"}},
+		{"spoken path", "{\"input\":\"`/etc/hosts`\"}", http.StatusOK, []string{"slash etc slash hosts"}},
+		{"default ambiguous slash", `{"input":"example/docs"}`, http.StatusOK, []string{"example/docs"}},
+		{"preset ambiguous slash", `{"model":"slash-words","input":"example/docs"}`, http.StatusOK, []string{"example slash docs"}},
+		{"preset numeric division", `{"model":"slash-words","input":"8/2"}`, http.StatusOK, []string{"8 divided by 2"}},
+		{"omit URL scheme", `{"input":"<https://example.org/a>"}`, http.StatusOK, []string{"example.org slash a"}},
+		{"preset policies", `{"model":"body-only","input":"# Heading\n\n| Word |\n| --- |\n| **yaml** |"}`,
+			http.StatusOK, []string{"Word: yammel."}},
+		{"raw", `{"model":"raw","input":"**file.yaml**"}`, http.StatusOK, []string{"**file.yaml**"}},
+		{"empty", "{\"input\":\"```bash\\nskip\\n```\"}", http.StatusBadRequest, nil},
+		{"emoji only", `{"input":"# 👩🏽‍💻"}`, http.StatusBadRequest, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := doJSON(t, gateway.URL+"/v1/audio/speech", tc.body)
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode != tc.status {
+				t.Fatalf("status %d, body %q, err %v", resp.StatusCode, body, err)
+			}
+			if tc.status == http.StatusBadRequest && !bytes.Contains(body, []byte("empty_processed_input")) {
+				t.Fatalf("unexpected error body: %s", body)
+			}
+			var got []string
+			for len(inputs) > 0 {
+				got = append(got, <-inputs)
+			}
+			if !slices.Equal(got, tc.chunks) {
+				t.Errorf("upstream inputs %q, want %q", got, tc.chunks)
+			}
+		})
 	}
 }
 

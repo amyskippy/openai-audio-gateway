@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestSplitSentencesShortInputUnchanged(t *testing.T) {
@@ -46,6 +47,21 @@ func TestSplitSentencesPathologicalNoPunctuation(t *testing.T) {
 	}
 	if total != 500 {
 		t.Errorf("lost bytes: %d != 500", total)
+	}
+}
+
+func TestSplitSentencesKeepsUTF8CodePointsIntact(t *testing.T) {
+	input := "aé字🚀b"
+	for _, max := range []int{1, 4} {
+		chunks := splitSentences(input, max)
+		if strings.Join(chunks, "") != input {
+			t.Fatalf("max %d: text lost across chunks %q", max, chunks)
+		}
+		for _, chunk := range chunks {
+			if !utf8.ValidString(chunk) || (len(chunk) > max && utf8.RuneCountInString(chunk) != 1) {
+				t.Errorf("max %d: invalid chunk %q", max, chunk)
+			}
+		}
 	}
 }
 

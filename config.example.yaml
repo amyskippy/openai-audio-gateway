@@ -88,6 +88,47 @@ tts:
   # Split requests longer than this on sentence boundaries and synthesize
   # sequentially (OpenAI caps input at 4096 chars). 0 disables chunking.
   max_input_chars: 4096
+  # Optional. Runs after preset selection and before chunking.
+  # text_processing:
+  #   enabled: true
+  #   unicode:
+  #     enabled: true
+  #     form: NFC
+  #   markdown:
+  #     enabled: true
+  #     add_full_stops: false          # true punctuates paragraphs and explicit line breaks
+  #     headings: sentence
+  #     emphasis: strip
+  #     links: label
+  #     images: alt_text
+  #     code_blocks: omit
+  #     inline_code: preserve           # preserve | verbalize | omit
+  #     tables: omit
+  #     lists: sentence
+  #     blockquotes: preserve
+  #     strikethrough: omit
+  #     horizontal_rules: pause
+  #   emoji:
+  #     mode: remove                  # preserve (default) | remove
+  #   # Optional. Speak filename dots before pronunciation.
+  #   # filenames:
+  #   #   enabled: true
+  #   #   speak_hyphens: false          # true reads aml-results.csv as "aml dash results dot csv"
+  #   symbols:
+  #     enabled: false                  # Unicode readings and context-aware forward slashes
+  #     omit_url_scheme: false          # true skips https:// and speaks the path slashes
+  #     speak_ambiguous_slashes: false  # true reads example/docs as "example slash docs"
+  #     replacements:                  # original symbol or sequence -> spoken text
+  #       "→": "to"
+  #       "!=": "does not equal"
+  #   pronunciation:
+  #     enabled: true
+  #     case_sensitive: true             # false also matches other casing
+  #     replacements:
+  #       "C++": "C plus plus"
+  #       "VRAM": "V RAM"
+  #       "audio.cpp": "audio C P P"
+  #   preserve_tags: ["[laugh]", "[sigh]", "[breath]"]
   # strip   -> drop speed != 1.0 (upstreams like gufo reject it); v1 behavior
   # atempo  -> genuinely rescale with ffmpeg (future)
   speed_handling: strip
@@ -128,6 +169,9 @@ tts:
       voice: voiceb
       language: english
       allow_body_override: false
+      # Presets inherit omitted settings and can disable processing.
+      # text_processing:
+      #   enabled: false
       instructions: |
         a light, cheerful young female voice with a friendly, upbeat
         energy and bright, expressive articulation.

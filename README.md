@@ -77,8 +77,8 @@ Clients pick a **model id**. What happens next:
    `language`, and re-feeds `instructions` on every request. A preset with
    `allow_body_override: true` lets a client-supplied `voice`/`instructions`
    win when present.
-2. **Matches an alias** → rewritten, everything else passes through.
-3. **Matches nothing** → forwarded untouched, so built-in upstream ids
+2. **Matches an alias** → the model id is rewritten.
+3. **Matches nothing** → the model id is forwarded as supplied, so built-in ids
    (`qwen3-tts`, `qwen3-asr-1.7b`, …) work with zero configuration.
 
 `GET /v1/models` merges presets, aliases, and every upstream's own list, so
@@ -92,6 +92,223 @@ a voice; here it's a YAML block you edit while the gateway runs. Cloned/fixed
 voices ignore `instructions` — the field is harmless there, and presets carry
 both `voice` and `instructions` so switching upstream flavor never touches the
 gateway.
+
+### Speech text preprocessing
+
+Enable preprocessing in `tts.text_processing` or enable it for a specific
+preset. It runs on `input` after preset selection and before chunking, for
+both buffered audio and streaming MP3.
+
+```yaml
+tts:
+  text_processing:
+    enabled: true
+    unicode:
+      enabled: true
+      form: NFC
+    markdown:
+      enabled: true
+      add_full_stops: false
+      headings: sentence
+      emphasis: strip
+      links: label
+      images: alt_text
+      code_blocks: omit
+      inline_code: preserve
+      tables: omit
+      lists: sentence
+      blockquotes: preserve
+      strikethrough: omit
+      horizontal_rules: pause
+    emoji:
+      mode: remove
+    filenames:
+      enabled: true
+      speak_hyphens: false
+    symbols:
+      enabled: true
+      omit_url_scheme: false
+      speak_ambiguous_slashes: false
+      replacements:
+        "→": "to"
+        "!=": "does not equal"
+    pronunciation:
+      enabled: true
+      case_sensitive: true
+      replacements:
+        "C++": "C plus plus"
+        "VRAM": "V RAM"
+        "audio dot cpp": "audio C P P"
+        "yaml": "yammel"
+        "v1.2.3": "version one point two point three"
+    preserve_tags: ["[laugh]", "[sigh]", "[breath]"]
+  presets:
+    - id: raw
+      model: qwen3-tts
+      text_processing:
+        enabled: false
+```
+
+#### `enabled`
+
+Set `enabled: true` to turn on text preprocessing. It defaults to false.
+Enable each stage you want to run. If the enabled stages remove all input
+text, the gateway returns HTTP 400 with `empty_processed_input`.
+
+#### `unicode`
+
+Set `unicode.enabled: true` to normalize canonically equivalent text.
+`form: NFC` is the default and the supported form. For example, an `e`
+followed by a combining acute accent becomes `é`. Accents and case are
+preserved, and pronunciation keys are normalized the same way. If a dictionary
+contains equivalent keys, the NFC spelling takes precedence when present.
+
+#### `markdown`
+
+Markdown processing uses Goldmark to read Markdown as speech. The defaults
+below also apply to configurations that set only `markdown.enabled: true`.
+[Goldmark](https://github.com/yuin/goldmark)
+
+Set `markdown.add_full_stops: true` to add a sentence stop to rendered
+paragraphs and explicit line breaks that lack one. For example,
+`**1. Prompt-level (cheap, do this first)**` becomes
+`1. Prompt-level (cheap, do this first).`. Soft line wraps stay part of the
+same sentence. The flag defaults to false and can be overridden per preset.
+Headings, preserved lists, and code blocks follow their own policies.
+
+| Element | Default | Other values |
+| --- | --- | --- |
+| `headings` | `sentence` adds a sentence stop when needed | `preserve` keeps the text as written, `omit` skips the heading |
+| `emphasis` | `strip` keeps the text inside bold or italic markup | `omit` skips the emphasized text |
+| `links` | `label` reads the visible label | `url` reads the destination, `omit` skips the link |
+| `images` | `alt_text` reads the image description | `omit` skips the image |
+| `code_blocks` | `omit` skips fenced and indented code blocks | `preserve` reads the code inside the block |
+| `inline_code` | `preserve` reads the code inside the backticks | `verbalize` names punctuation in the code, `omit` skips it |
+| `tables` | `omit` skips the table | `narrate` reads each row as column names followed by cell values |
+| `lists` | `sentence` adds sentence stops to list text | `preserve` keeps the text as written, `omit` skips the entire list |
+| `blockquotes` | `preserve` reads the quoted text | `omit` skips the quote |
+| `strikethrough` | `omit` skips struck-out text | `preserve` reads the text inside the markup |
+| `horizontal_rules` | `pause` keeps a paragraph break at the divider | `omit` joins the surrounding text with a space |
+
+HTML blocks are skipped. Presets can override individual Markdown policies.
+For example, a preset can set `markdown: {tables: narrate}` and inherit the
+Markdown enable switch and all other policies.
+
+With `markdown.inline_code: verbalize`, text inside backticks reads as literal
+code. For example, `` `- item` `` becomes `dash item`, `` `1.` `` becomes
+`1 dot`, and `` `| table |` `` becomes `pipe table pipe`.
+`nemo_text_processing` inside backticks becomes `nemo underscore text
+underscore processing`. Markdown list and table markers outside backticks
+follow their own policies. Fenced and indented code blocks follow `code_blocks`.
+
+Verbalized inline code uses commas between consecutive symbols. When a single
+word shorter than four characters separates two symbols, a comma goes before
+each symbol. For example,
+`word_on_test` becomes `word, underscore on, underscore test`, while
+`word_live_test` becomes `word underscore live underscore test`.
+
+#### `emoji`
+
+Use `mode: remove` to remove recognized Unicode emoji, including flags,
+keycaps, skin-tone sequences, and joined emoji such as 👩🏽‍💻. The default
+is `mode: preserve`. Removal works on the rendered text when Markdown is
+enabled, and leaves shortcode text such as `:rocket:` alone.
+
+#### `filenames`
+
+Set `filenames.enabled: true` to speak the dots in filenames.
+`file.data.name` becomes `file dot data dot name`, and `example.config.txt`
+becomes `example dot config dot txt`.
+
+Set `filenames.speak_hyphens: true` to read hyphens as `dash` in recognized
+dotted filenames. For example, `aml-results.csv` becomes
+`aml dash results dot csv`. Pronunciation entries such as `"aml": "A M L"`
+and `"csv": "C S V"` can then spell out the acronyms. The setting defaults to
+false and can be overridden per preset.
+
+Filename recognition is based on text shape. Names must contain a letter.
+Bare hostnames follow the filename rule, so `example.org` becomes
+`example dot org`. The filename stage preserves decimals, IP addresses,
+version strings like `v1.2.3`, URLs with a scheme, and email addresses.
+
+#### `symbols`
+
+Set `symbols.enabled: true` to speak these Unicode symbols in English.
+For example, `3×4` becomes `3 times 4`, and `x≤10` becomes
+`x less than or equal to 10`.
+
+| Symbols | Spoken forms |
+| --- | --- |
+| `− ± × ÷` | minus, plus or minus, times, divided by |
+| `≠ ≈ ≤ ≥` | does not equal, approximately equals, less than or equal to, greater than or equal to |
+| `← → ↔ ⇒ ⇔` | left arrow, right arrow, left right arrow, implies, if and only if |
+| `© ® ™` | copyright, registered trademark, trademark |
+
+The forward slash is read according to context.
+
+| Input | Output with symbols enabled and default options |
+| --- | --- |
+| `8/2` or `8 / 2` | `8 divided by 2` |
+| `/etc/hosts` | `slash etc slash hosts` |
+| `https://example.org/docs` | `https: slash slash example.org slash docs` |
+| `24/7`, `2026/12/09`, or `A/B` | Passed through as written |
+
+Set `symbols.omit_url_scheme: true` to read `https://example.org/docs` as
+`example.org slash docs`. This option defaults to false. A preset can
+override it while inheriting `symbols.enabled`.
+
+By default, relative paths need a cue such as the `./` prefix, a dotted
+component like `src/file.yaml`, or multiple separators like
+`src/config/defaults`. Set `symbols.speak_ambiguous_slashes: true` to also
+say `example slash docs` for `example/docs` and `A slash B` for `A/B`.
+The token must contain a letter. Division still takes priority, and
+`24/7` and numeric dates keep their existing readings.
+
+Use `symbols.replacements` to override a built-in reading or add a new one,
+using the original symbol or sequence as the key. For example, `"→": "to"`
+changes `8 GB → 16 GB` to `8 GB to 16 GB`, and `"!=": "does not equal"`
+adds a new reading. Keys are case-sensitive and contain no whitespace.
+When custom keys overlap, the longest match wins. Presets inherit entries
+and can override individual keys.
+
+A `"/": "forward slash"` entry changes the reading of path and URL
+separators. Numeric division keeps the `divided by` reading. Other custom
+symbol entries are skipped inside URLs with a scheme.
+
+#### `pronunciation`
+
+Set `pronunciation.enabled: true` to apply the dictionary in
+`pronunciation.replacements` after Unicode, Markdown, emoji, filename, and
+symbol processing. Rules match literal terms at word boundaries, prefer the
+longest match at each position, and apply once.
+
+Rules are case-sensitive by default. Set `pronunciation.case_sensitive: false`
+globally or in a preset to make a rule for `yaml` match `YAML` and `Yaml` too.
+Case-insensitive matching uses Unicode simple case folding and leaves the casing
+of the remaining text intact. If keys differ only in case, the exact spelling
+wins when present. Otherwise, the first key in lexicographic order wins.
+
+With filename processing and the `yaml: yammel` rule enabled, `file.yaml`
+becomes `file dot yammel`. For a whole-filename rule, use its spoken form as the
+key, as in the `audio dot cpp` example above.
+
+With no matching pronunciation rule, the gateway sends `v1.2.3` as supplied
+and the TTS engine decides how to say it. The `v1.2.3` rule above sends the
+explicit wording `version one point two point three`.
+
+#### `preserve_tags`
+
+List bracketed cues such as `[laugh]`, `[sigh]`, and `[breath]` to keep them
+literal in spoken content. Markdown rendering recognizes them as cues, and
+emoji, filename, symbol, and pronunciation processing leave them intact.
+With Unicode normalization enabled, cues and configured tags match in NFC.
+
+#### Preset overrides
+
+Presets inherit omitted settings. A preset's `enabled: false` bypasses
+preprocessing, as shown in the `raw` preset above. A preset-provided
+replacement dictionary or tag list replaces the corresponding global setting.
+Use `{}` to clear an inherited dictionary or `[]` to clear an inherited tag list.
 
 ### Streaming MP3 playback
 

@@ -11,9 +11,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/crawlingweapon/openai-audio-gateway/config"
 	"github.com/crawlingweapon/openai-audio-gateway/logging"
+	"github.com/crawlingweapon/openai-audio-gateway/textproc"
 	"github.com/crawlingweapon/openai-audio-gateway/transcode"
 )
 
@@ -83,7 +85,7 @@ func (e *upstreamHTTPError) relay(w http.ResponseWriter) {
 // handleSpeech implements POST /v1/audio/speech.
 //
 // Pipeline: parse body → resolve preset (or alias/passthrough) → normalize
-// speed/language per config → split long input on sentence boundaries and
+// speed/language per config → preprocess text → split on sentence boundaries and
 // synthesize sequentially → concatenate WAVs → transcode to the requested
 // response format if the upstream cannot produce it → stream back.
 func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +151,15 @@ func (s *Server) handleSpeech(w http.ResponseWriter, r *http.Request) {
 			"This gateway does not accept speed != 1.0.")
 		return
 	} // "atempo" falls through unmodified (future: ffmpeg rescale)
+
+	if options, enabled := cfg.TTS.TextProcessingFor(preset); enabled {
+		req.Input = textproc.Process(req.Input, options)
+		if strings.TrimSpace(req.Input) == "" {
+			writeError(w, http.StatusBadRequest, "empty_processed_input",
+				"`input` is empty after text preprocessing.")
+			return
+		}
+	}
 
 	// --- chunking for OpenAI's 4096-char input cap
 	chunks := []string{req.Input}
@@ -329,17 +340,13 @@ func mergeInstructions(preset, client string, allowOverride bool) string {
 	return client
 }
 
-// splitSentences splits text into chunks of at most max bytes on sentence
-// boundaries (falls back to hard cuts for pathological input).
+// splitSentences splits text into chunks on sentence boundaries, falling back
+// to cuts between UTF-8 code points. A single code point may exceed max bytes.
 func splitSentences(text string, max int) []string {
 	if len(text) <= max {
 		return []string{text}
 	}
 	var out []string
-	var cur strings.Builder
-	start := 0
-	runes := []rune(text)
-	// walk by byte offsets using the original string for slicing
 	for i := 0; i < len(text); {
 		// find next sentence end within max window
 		limit := i + max
@@ -348,23 +355,25 @@ func splitSentences(text string, max int) []string {
 		}
 		cut := strings.LastIndexAny(text[i:limit], ".!?;:\n")
 		if cut < 0 {
-			cut = limit // no boundary in window: hard cut at window end (absolute)
+			cut = limit
+			for cut > i && cut < len(text) && !utf8.RuneStart(text[cut]) {
+				cut--
+			}
+			if cut == i {
+				_, size := utf8.DecodeRuneInString(text[i:])
+				cut = i + size
+			}
 		} else {
 			cut += i + 1 // include the punctuation (absolute)
 		}
-		piece := text[start:cut]
-		if strings.TrimSpace(piece) != "" {
-			out = append(out, strings.TrimSpace(piece))
+		if piece := strings.TrimSpace(text[i:cut]); piece != "" {
+			out = append(out, piece)
 		}
 		i = cut
-		start = cut
 		for i < len(text) && text[i] == ' ' {
 			i++
-			start++
 		}
 	}
-	_ = runes
-	_ = cur
 	if len(out) == 0 {
 		return []string{text}
 	}
